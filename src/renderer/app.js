@@ -42,6 +42,7 @@
     tabs: [],
     active: null,
     lastMs: null,
+    tableFilter: '', // sidebar "Search tables"
   };
   let tabSeq = 0;
   const activeTab = () => S.tabs.find((t) => t.id === S.active) || null;
@@ -69,9 +70,13 @@
       + '</div>';
   }
 
-  function tablesHTML(sourceId, db, tables, depth) {
-    if (!tables) return `<div class="empty d${depth}">Loading…</div>`;
-    if (!tables.length) return `<div class="empty d${depth}">No tables</div>`;
+  const matchTables = (tables) => (S.tableFilter && tables ? tables.filter((tb) => tb.name.toLowerCase().includes(S.tableFilter)) : tables);
+
+  function tablesHTML(sourceId, db, all, depth) {
+    if (!all) return `<div class="empty d${depth}">Loading…</div>`;
+    if (!all.length) return `<div class="empty d${depth}">No tables</div>`;
+    const tables = matchTables(all);
+    if (!tables.length) return '';
     const t = activeTab();
     return tables.map((tb) => nodeHTML({
       depth, ic: tb.type === 'view' ? 'view' : 'table', label: tb.name,
@@ -90,10 +95,16 @@
       return tablesHTML(sourceId, 'main', d && d.tables, depthBase);
     }
     if (!s.dbs.size) return `<div class="empty d${depthBase}">No databases</div>`;
+    const t = activeTab();
     let h = '';
     for (const [name, d] of s.dbs) {
-      h += nodeHTML({ depth: depthBase, chev: d.open, ic: 'db', label: name, data: { kind: 'db', src: sourceId, db: name } });
-      if (d.open) h += tablesHTML(sourceId, name, d.tables, depthBase + 1);
+      const hits = matchTables(d.tables);
+      if (S.tableFilter && d.tables && !hits.length) continue; // nothing matches in this database
+      const open = d.open || (!!S.tableFilter && !!hits && hits.length > 0);
+      const cnt = S.tableFilter && hits ? `${hits.length}` : d.tables ? `${d.tables.length}` : '';
+      const sel = !!(t && t.kind === 'db' && t.sourceId === sourceId && t.db === name);
+      h += nodeHTML({ depth: depthBase, chev: open, ic: 'db', label: name, cnt, sel, data: { kind: 'db', src: sourceId, db: name } });
+      if (open) h += tablesHTML(sourceId, name, d.tables, depthBase + 1);
     }
     return h;
   }
@@ -119,10 +130,16 @@
     for (const [sid, s] of S.sources) {
       if (!s.info.file) continue;
       const ic = s.info.kind === 'sqlite' ? 'file' : s.info.kind === 'sqlfile' ? 'sql' : s.info.kind === 'xlsx' ? 'xlsx' : 'csv';
-      h += nodeHTML({ chev: s.open, ic, label: s.info.label, close: 'Close file', data: { kind: 'file', src: sid } });
+      const main = s.dbs && s.dbs.get('main');
+      if (S.tableFilter && main && main.tables && !matchTables(main.tables).length) continue;
+      const at = activeTab();
+      const sel = !!(at && at.kind === 'db' && at.sourceId === sid);
+      h += nodeHTML({ chev: s.open || !!S.tableFilter, ic, label: s.info.label, sel, close: 'Close file', data: { kind: 'file', src: sid } });
+      if (S.tableFilter && !s.open) { s.open = true; }
       h += sourceChildren(sid, 1);
     }
-    $('treeFiles').innerHTML = h || '<div class="empty">No files open</div>';
+    $('treeFiles').innerHTML = h || `<div class="empty">${S.tableFilter ? 'No matching tables' : 'No files open'}</div>`;
+    $('tsCount').textContent = S.tableFilter ? countMatches() : '';
 
     const openFiles = new Set([...S.sources.values()].map((s) => s.info.file).filter(Boolean));
     const rec = S.recent.filter((r) => !openFiles.has(r.file));
@@ -131,6 +148,33 @@
       ic: r.type === 'sqlite' ? 'file' : r.type === 'sqlfile' ? 'sql' : r.type === 'xlsx' ? 'xlsx' : 'csv',
       label: r.file.split(/[\\/]/).pop(), data: { kind: 'recent', file: r.file },
     })).join('');
+  }
+
+  function countMatches() {
+    let n = 0;
+    for (const s of S.sources.values()) {
+      if (!s.dbs) continue;
+      for (const d of s.dbs.values()) if (d.tables) n += matchTables(d.tables).length;
+    }
+    return `${n} match${n === 1 ? '' : 'es'}`;
+  }
+
+  /** Loads table lists of every database not loaded yet, so the search can look in them. */
+  let searchLoading = false;
+  async function loadAllTablesForSearch() {
+    if (searchLoading) return;
+    searchLoading = true;
+    try {
+      for (const [sid, s] of S.sources) {
+        if (!s.dbs) continue;
+        for (const [db, d] of s.dbs) {
+          if (d.tables || d.loading) continue;
+          d.loading = true;
+          try { d.tables = await api.tables(sid, db); } catch { d.tables = []; } finally { d.loading = false; }
+          renderTree();
+        }
+      }
+    } finally { searchLoading = false; }
   }
 
   async function loadDbs(sourceId) {
@@ -153,6 +197,7 @@
     renderTree();
     try { d.tables = await api.tables(sourceId, db); } catch (e) { d.tables = []; fail(e); }
     renderTree();
+    for (const t of S.tabs) if (t.kind === 'db' && t.sourceId === sourceId && t.db === db) loadPage(t);
     return d.tables;
   }
 
@@ -171,17 +216,27 @@
       else connectSaved(d.id);
       return;
     }
+    const onChevron = !!ev.target.closest('.chev');
     if (d.kind === 'file') {
       if (closeBtn) { disconnect(d.src); return; }
-      const s = S.sources.get(d.src); s.open = !s.open; renderTree();
+      const s = S.sources.get(d.src);
+      if (onChevron) { s.open = !s.open; renderTree(); return; }
+      s.open = true;
+      openDbTab(d.src, 'main');
       return;
     }
     if (d.kind === 'db') {
       const s = S.sources.get(d.src);
       const dbs = s.dbs.get(d.db);
-      dbs.open = !dbs.open;
-      renderTree();
-      if (dbs.open && !dbs.tables) loadTables(d.src, d.db);
+      if (onChevron) {
+        dbs.open = !dbs.open;
+        renderTree();
+        if (dbs.open && !dbs.tables) loadTables(d.src, d.db);
+        return;
+      }
+      dbs.open = true;
+      if (!dbs.tables) loadTables(d.src, d.db);
+      openDbTab(d.src, d.db);
       return;
     }
     if (d.kind === 'table') { openTableTab(d.src, d.db, d.ref, d.name); return; }
@@ -295,6 +350,16 @@
     if (!tab.data) loadPage(tab);
   }
 
+  /** A tab listing a database's tables, with filter and sort. Double-click a row to open that table. */
+  function openDbTab(sourceId, db) {
+    const s = S.sources.get(sourceId);
+    let tab = S.tabs.find((t) => t.kind === 'db' && t.sourceId === sourceId && t.db === db);
+    if (!tab) tab = newTab({ kind: 'db', sourceId, db, name: s.info.flat ? s.info.label : db });
+    S.active = tab.id;
+    renderTabs(); renderTree(); showActive();
+    loadPage(tab);
+  }
+
   function openQueryTab(sql) {
     const cur = activeTab();
     let sourceId = cur ? cur.sourceId : null;
@@ -332,9 +397,9 @@
     $('tabs').innerHTML = S.tabs.map((t) => {
       const s = S.sources.get(t.sourceId);
       const pre = s && !s.info.flat && t.db ? `${t.db}.` : '';
-      const label = t.kind === 'query' ? t.name : `${pre}${t.name}`;
+      const label = t.kind === 'query' || t.kind === 'db' ? t.name : `${pre}${t.name}`;
       return `<div class="tab${t.id === S.active ? ' on' : ''}" data-id="${t.id}" title="${esc(s ? s.info.label + ' › ' + label : label)}">`
-        + icon(t.kind === 'query' ? 'code' : 'table') + `<span class="t">${esc(label)}</span>`
+        + icon(t.kind === 'query' ? 'code' : t.kind === 'db' ? 'db' : 'table') + `<span class="t">${esc(label)}</span>`
         + `<button class="close" data-close="${t.id}" title="Close tab">${icon('x')}</button></div>`;
     }).join('');
   }
@@ -359,6 +424,7 @@
         : 'Ctrl+Enter to run · select text to run only that part';
     }
     $('filter').value = t.opts.filter;
+    $('filter').placeholder = t.kind === 'db' ? 'Filter tables' : 'Filter rows';
     $('pageSize').value = String(t.opts.limit);
     const b = $('badge');
     if (s) {
@@ -384,7 +450,7 @@
       return;
     }
     empty.hidden = d.rows.length > 0;
-    if (!d.rows.length) empty.textContent = t.opts.filter ? 'No rows match the filter.' : 'This table has no rows.';
+    if (!d.rows.length) empty.textContent = t.opts.filter ? (t.kind === 'db' ? 'No tables match the filter.' : 'No rows match the filter.') : (t.kind === 'db' ? 'This database has no tables.' : 'This table has no rows.');
     const types = d.types || [];
     let h = '<thead><tr><th class="rn">#</th>';
     d.columns.forEach((c, i) => {
@@ -392,7 +458,7 @@
       h += `<th data-col="${esc(c)}" title="Sort by ${esc(c)}">${esc(c)}${ar}${types[i] ? `<span class="ty">${esc(types[i])}</span>` : ''}</th>`;
     });
     h += '</tr></thead><tbody>';
-    const numCol = d.columns.map((_, i) => isNumType(types[i]) || (!types[i] && d.rows.slice(0, 30).every((r) => r[i] === null || typeof r[i] === 'number')));
+    const numCol = d.numeric || d.columns.map((_, i) => isNumType(types[i]) || (!types[i] && d.rows.slice(0, 30).every((r) => r[i] === null || typeof r[i] === 'number')));
     const off = t.opts.offset;
     for (let r = 0; r < d.rows.length; r++) {
       const row = d.rows[r];
@@ -411,7 +477,41 @@
     $('range').textContent = `${fmt(start)}–${fmt(off + d.rows.length)} of ${fmt(d.total)}`;
   }
 
+  function dbOverview(t) {
+    const s = S.sources.get(t.sourceId);
+    const d = s && s.dbs && s.dbs.get(t.db);
+    if (!d || !d.tables) return null;
+    const f = (t.opts.filter || '').trim().toLowerCase();
+    let list = d.tables.filter((tb) => !f || tb.name.toLowerCase().includes(f));
+    if (t.opts.sort) {
+      const k = { table: 'name', type: 'type', rows: 'rows' }[t.opts.sort];
+      const m = t.opts.dir === 'desc' ? -1 : 1;
+      list = list.slice().sort((a, b) => {
+        const x = a[k], y = b[k];
+        if (x === y) return 0;
+        if (x === null || x === undefined) return -1 * m;
+        if (y === null || y === undefined) return 1 * m;
+        return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * m;
+      });
+    }
+    const page = list.slice(t.opts.offset, t.opts.offset + t.opts.limit);
+    return {
+      columns: ['table', 'type', 'rows'],
+      types: ['', '', d.tables.some((x) => x.approx) ? 'estimated' : ''],
+      numeric: [false, false, true],
+      rows: page.map((x) => [x.name, x.type, x.rows === null ? null : (x.approx ? '~' : '') + fmt(x.rows)]),
+      refs: page.map((x) => ({ ref: x.ref, name: x.name })),
+      total: list.length,
+    };
+  }
+
   async function loadPage(t) {
+    if (t.kind === 'db') {
+      t.data = dbOverview(t);
+      t.message = t.data ? '' : 'Loading tables…';
+      if (t.id === S.active) renderGrid(t);
+      return;
+    }
     if (t.kind === 'query' && !t.resultId) { renderGrid(t); return; }
     const spec = t.kind === 'query' ? { type: 'result', resultId: t.resultId } : { type: 'table', sourceId: t.sourceId, db: t.db, ref: t.ref };
     const token = (t.req = (t.req || 0) + 1);
@@ -633,6 +733,19 @@
   }
 
   // ---------- events ----------
+  let tsTimer = null;
+  $('tableSearch').addEventListener('input', () => {
+    clearTimeout(tsTimer);
+    tsTimer = setTimeout(() => {
+      S.tableFilter = $('tableSearch').value.trim().toLowerCase();
+      renderTree();
+      if (S.tableFilter) loadAllTablesForSearch();
+    }, 150);
+  });
+  $('tableSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { $('tableSearch').value = ''; S.tableFilter = ''; renderTree(); }
+    if (e.key === 'Enter') { const first = document.querySelector('#sidebar .node[data-kind="table"]'); if (first) first.click(); }
+  });
   $('treeServers').addEventListener('click', sidebarClick);
   $('treeFiles').addEventListener('click', sidebarClick);
   $('recent').addEventListener('click', sidebarClick);
@@ -710,7 +823,17 @@
     document.querySelectorAll('.grid td.sel').forEach((x) => x.classList.remove('sel'));
     if (td) td.classList.add('sel');
   });
-  $('grid').addEventListener('dblclick', (e) => { const td = e.target.closest('td[data-r]'); if (td) showCell(td); });
+  $('grid').addEventListener('dblclick', (e) => {
+    const td = e.target.closest('td[data-r]');
+    if (!td) return;
+    const t = activeTab();
+    if (t && t.kind === 'db' && t.data && t.data.refs) {
+      const r = t.data.refs[Number(td.dataset.r)];
+      if (r) openTableTab(t.sourceId, t.db, r.ref, r.name);
+      return;
+    }
+    showCell(td);
+  });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && document.activeElement === document.body) {
       const td = document.querySelector('.grid td.sel');

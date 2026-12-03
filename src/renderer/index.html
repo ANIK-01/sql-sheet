@@ -21,6 +21,11 @@
 
   <div class="body">
     <aside class="sidebar" id="sidebar">
+      <label class="sb-search" title="Search table names in every open database and file (Enter opens the first match, Esc clears)">
+        <span class="ic" data-ic="search"></span>
+        <input id="tableSearch" type="search" placeholder="Search tables" autocomplete="off" spellcheck="false">
+        <span id="tsCount" class="ts-count"></span>
+      </label>
       <div class="sb-head">Live servers</div>
       <div id="treeServers" class="tree"></div>
       <div class="sb-head">Offline files</div>
