@@ -68,4 +68,15 @@ function addRecent(fileInfo) {
   writeAll(d);
 }
 
-module.exports = { list, get, save, remove, addRecent };
+function getSetting(key, fallback) {
+  const s = readAll().settings || {};
+  return key in s ? s[key] : fallback;
+}
+
+function setSetting(key, value) {
+  const d = readAll();
+  d.settings = { ...(d.settings || {}), [key]: value };
+  writeAll(d);
+}
+
+module.exports = { list, get, save, remove, addRecent, getSetting, setSetting };

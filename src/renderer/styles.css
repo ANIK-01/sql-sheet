@@ -175,6 +175,9 @@ input, select { height: 30px; border: 1px solid var(--line2); border-radius: var
 .bar div { height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .2s; }
 .pg-text { margin-top: 6px; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .bar div { transition: none; } }
+.theme-pick { display: flex; align-items: center; gap: 4px; color: var(--ink3); flex: none; }
+.theme-pick select { height: 22px; font-size: 12px; padding: 0 4px; border-color: transparent; background: transparent; color: var(--ink2); cursor: pointer; }
+.theme-pick select:hover { border-color: var(--line2); background: var(--panel); }
 .small-btn { height: 22px; font-size: 12px; padding: 0 8px; background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
 
 /* dialogs */

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, clipboard, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, clipboard, shell, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
@@ -101,6 +101,24 @@ async function exportOf(spec, opts) {
 const safeName = (s) => String(s || 'export').replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'export';
 
 // ---------- IPC ----------
+
+const THEMES = ['system', 'light', 'dark'];
+
+/** Light, dark, or follow Windows. Saved, and applied to every window at once. */
+function applyTheme(theme, save) {
+  if (!THEMES.includes(theme)) theme = 'system';
+  nativeTheme.themeSource = theme;
+  if (save) store.setSetting('theme', theme);
+  buildMenu();
+  if (win) {
+    win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#15171a' : '#f6f7f9');
+    win.webContents.send('menu', 'theme:' + theme);
+  }
+  return theme;
+}
+
+handle('settings:get', async () => ({ theme: store.getSetting('theme', 'system') }));
+handle('settings:theme', async (theme) => applyTheme(theme, true));
 
 handle('saved:list', async () => store.list());
 handle('saved:save', async (cfg) => store.save(cfg));
@@ -278,7 +296,28 @@ function buildMenu() {
         { label: 'Close tab', accelerator: 'CmdOrCtrl+W', click: () => sendMenu('close-tab') },
       ],
     },
-    { role: 'viewMenu' },
+    {
+      label: 'View',
+      submenu: [
+        {
+          label: 'Theme',
+          submenu: [
+            { label: 'System (follow Windows)', type: 'radio', checked: nativeTheme.themeSource === 'system', click: () => applyTheme('system', true) },
+            { label: 'Light', type: 'radio', checked: nativeTheme.themeSource === 'light', click: () => applyTheme('light', true) },
+            { label: 'Dark', type: 'radio', checked: nativeTheme.themeSource === 'dark', click: () => applyTheme('dark', true) },
+          ],
+        },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
     {
       role: 'help',
       submenu: [{ label: 'Project page', click: () => shell.openExternal('https://github.com/ANIK-01/sql-sheet') }],
@@ -295,7 +334,7 @@ function createWindow() {
     minHeight: 480,
     title: 'SQL Sheet',
     icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
-    backgroundColor: '#f6f7f9',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#15171a' : '#f6f7f9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -316,6 +355,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   cleanTempDir(tempDir());
+  nativeTheme.themeSource = THEMES.includes(store.getSetting('theme')) ? store.getSetting('theme') : 'system';
   buildMenu();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

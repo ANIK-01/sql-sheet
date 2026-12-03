@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('api', {
   exportAll: call('data:exportAll'),
   copyTSV: call('data:copy'),
   cancelImport: call('file:cancel'),
+  getSettings: call('settings:get'),
+  setTheme: call('settings:theme'),
   onProgress: (fn) => ipcRenderer.on('progress', (_e, p) => fn(p)),
   pathForFile: (f) => (webUtils && webUtils.getPathForFile ? webUtils.getPathForFile(f) : f.path),
   onMenu: (fn) => ipcRenderer.on('menu', (_e, cmd) => fn(cmd)),
