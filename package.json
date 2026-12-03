@@ -1,0 +1,35 @@
+{
+  "name": "sql-sheet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Desktop SQL viewer with a spreadsheet grid. Connects to MySQL/MariaDB and PostgreSQL (XAMPP, Laragon, any server), opens SQLite, .sql dumps, CSV and XLSX offline, and exports to CSV or XLSX.",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "build": "electron-builder",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux"
+  },
+  "dependencies": {
+    "mysql2": "^3.26.1",
+    "pg": "^8.23.1",
+    "sql.js": "^1.17.0",
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.sqlsheet.app",
+    "productName": "SQL Sheet",
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": ["nsis", "portable"] },
+    "mac": { "target": ["dmg"], "category": "public.app-category.developer-tools" },
+    "linux": { "target": ["AppImage", "deb"], "category": "Development" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}
