@@ -284,6 +284,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 480,
     title: 'SQL Sheet',
+    icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
     backgroundColor: '#f6f7f9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

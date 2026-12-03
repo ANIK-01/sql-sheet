@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="SQL Sheet logo" width="96" height="96">
+
 # SQL Sheet
 
 A desktop SQL viewer that shows every table as a spreadsheet and exports it to **CSV** or **XLSX**.
