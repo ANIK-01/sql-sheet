@@ -22,7 +22,8 @@ contextBridge.exposeInMainWorld('api', {
   exportData: call('data:export'),
   exportAll: call('data:exportAll'),
   copyTSV: call('data:copy'),
-  saveSqlite: call('sqlite:save'),
+  cancelImport: call('file:cancel'),
+  onProgress: (fn) => ipcRenderer.on('progress', (_e, p) => fn(p)),
   pathForFile: (f) => (webUtils && webUtils.getPathForFile ? webUtils.getPathForFile(f) : f.path),
   onMenu: (fn) => ipcRenderer.on('menu', (_e, cmd) => fn(cmd)),
 });

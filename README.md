@@ -50,20 +50,23 @@ Start MySQL in XAMPP or Laragon first, then click **New connection** and pick a 
 
 ## Using it
 
+- **Big files:** SQLite databases are read straight from disk, so a 5 GB or 50 GB file opens instantly. `.sql`, CSV and XLSX files are read once into a temporary SQLite copy, with a progress bar and **Cancel** (a 4.7 GB dump takes about a minute). After that, any page opens instantly.
 - Click a table in the sidebar to open it as a sheet. Click a column header to sort (ascending, descending, off). Type in **Filter rows** to search every column.
 - **New query** opens a SQL editor. Press **Ctrl+Enter** to run it, or select part of the text to run only that part.
 - Double-click a cell to see its full value (JSON is pretty-printed). Click a cell and press **Ctrl+C** to copy it.
 - Drop files onto the window to open them.
-- **SQLite files:** changes made with queries stay in memory until you click **Save changes to file**.
-- **`.sql`, CSV and XLSX files** are read-only. Running SQL on them works on a temporary in-memory copy, so the file itself is never changed.
+- **SQLite files:** changes you make with queries (UPDATE, DELETE...) are saved straight to the file, like in DB Browser for SQLite. Read-only files open read-only.
+- **`.sql`, CSV and XLSX files** are never changed. SQL runs on the temporary copy, which is deleted when you close the file or the app.
+- Query results show up to 200,000 rows. To get every row of a big table, export the table itself; exports stream, so any size works.
 
 ## Project layout
 
 ```
 src/main/main.js            window, menus, IPC
 src/main/preload.js         safe bridge between the window and the main process
-src/main/sources/           mysql.js, postgres.js, sqlite.js (sql.js), filetables.js (.sql/.csv/.xlsx), memtable.js
-src/main/parsers/sqldump.js reads .sql dumps without a database
+src/main/sources/           mysql.js, postgres.js, sqlite.js (better-sqlite3), filetables.js (.sql/.csv/.xlsx), memtable.js
+src/main/import.js          streams .sql/CSV/XLSX into a temporary SQLite file
+src/main/parsers/sqldump.js reads .sql dumps in pieces, without a database
 src/main/export.js          CSV and XLSX writers
 src/renderer/               index.html, styles.css, app.js (the interface)
 test/                       node --test unit tests
@@ -73,9 +76,9 @@ Run the tests with `npm test`.
 
 ## Limits
 
-- SQLite and dump files are loaded into memory, which is fine up to a few hundred MB.
+- Opening a big `.sql`, CSV or XLSX file needs free disk space about the size of the file (more for `.xlsx`, which is compressed) for the temporary copy. It goes in your temp folder, or next to the file if that drive has more room. The app checks first and tells you if there isn't enough.
 - Old `.xls` files (Excel 97–2003) aren't supported. Save them as `.xlsx` first.
-- Excel sheets hold up to 1,048,575 rows. Bigger tables are split across several sheets.
+- Excel sheets hold up to 1,048,575 rows. Bigger tables are split across several sheets; CSV has no limit.
 
 ## License
 

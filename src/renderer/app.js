@@ -232,16 +232,40 @@
     renderTabs(); renderTree(); showActive();
   }
 
+  const size = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB');
+  let currentImport = null;
+  api.onProgress((p) => {
+    if (!currentImport || p.importId !== currentImport) return;
+    const pct = p.total ? Math.min(100, (p.bytes / p.total) * 100) : 0;
+    $('pgBar').style.width = pct.toFixed(1) + '%';
+    $('pgText').textContent = `${size(p.bytes)} of ${size(p.total)} · ${fmt(p.rows)} rows · ${Math.floor(pct)}%`;
+  });
+  $('pgCancel').addEventListener('click', () => { if (currentImport) api.cancelImport(currentImport); $('pgText').textContent = 'Canceling…'; });
+
   async function openPaths(paths) {
     for (const p of paths) {
+      const importId = 'i' + Date.now() + Math.random().toString(36).slice(2, 6);
+      const isImport = !/\.(db|sqlite|sqlite3|db3|s3db|sl3)$/i.test(p);
+      if (isImport) {
+        currentImport = importId;
+        $('pgName').textContent = 'Opening ' + p.split(/[\\/]/).pop();
+        $('pgBar').style.width = '0%';
+        $('pgText').textContent = 'Starting…';
+        $('progress').hidden = false;
+      }
       try {
-        const info = await api.fileOpen(p);
+        const info = await api.fileOpen(p, importId);
         addSource(info);
         await loadDbs(info.id);
         if (info.note) toast(`${info.label}: ${info.note}`);
         const tables = S.sources.get(info.id).dbs.get('main').tables || [];
         if (tables.length) openTableTab(info.id, 'main', tables[0].ref, tables[0].name);
-      } catch (e) { fail(new Error(`${p.split(/[\\/]/).pop()}: ${e.message}`)); }
+      } catch (e) {
+        if (/canceled/i.test(e.message)) toast('Opening canceled.');
+        else fail(new Error(`${p.split(/[\\/]/).pop()}: ${e.message}`));
+      } finally {
+        if (currentImport === importId) { currentImport = null; $('progress').hidden = true; }
+      }
     }
     refreshSaved().catch(() => {});
   }
@@ -390,13 +414,18 @@
   async function loadPage(t) {
     if (t.kind === 'query' && !t.resultId) { renderGrid(t); return; }
     const spec = t.kind === 'query' ? { type: 'result', resultId: t.resultId } : { type: 'table', sourceId: t.sourceId, db: t.db, ref: t.ref };
+    const token = (t.req = (t.req || 0) + 1);
+    const slow = setTimeout(() => { if (t.id === S.active && t.req === token) $('range').textContent = t.opts.filter ? 'Searching…' : 'Loading…'; }, 300);
     try {
-      t.data = await api.page(spec, t.opts);
-      if (t.data.total > 0 && t.opts.offset >= t.data.total) {
-        t.opts.offset = Math.max(0, Math.floor((t.data.total - 1) / t.opts.limit) * t.opts.limit);
-        t.data = await api.page(spec, t.opts);
+      let data = await api.page(spec, { ...t.opts });
+      if (t.req !== token) return; // a newer request replaced this one
+      if (data.total > 0 && t.opts.offset >= data.total) {
+        t.opts.offset = Math.max(0, Math.floor((data.total - 1) / t.opts.limit) * t.opts.limit);
+        data = await api.page(spec, { ...t.opts });
+        if (t.req !== token) return;
       }
-    } catch (e) { t.data = null; t.message = e.message; fail(e); }
+      t.data = data;
+    } catch (e) { if (t.req !== token) return; t.data = null; t.message = e.message; fail(e); } finally { clearTimeout(slow); }
     if (t.id === S.active) renderGrid(t);
   }
 
@@ -434,10 +463,8 @@
         const s = S.sources.get(t.sourceId);
         if (s && s.dbs && s.dbs.get(t.db || 'main')) loadTables(t.sourceId, t.db || 'main');
       }
-      if (r.note) $('stNote').textContent = r.note;
-      const s = S.sources.get(t.sourceId);
-      if (s) s.dirty = r.dirty;
-      updateStatus(r.note);
+      updateStatus(r.note || '');
+      if (r.truncated) toast(r.note);
     } catch (e) {
       t.data = null; t.resultId = null; t.message = e.message; renderGrid(t); fail(e);
     } finally { $('btnRun').disabled = false; }
@@ -472,7 +499,7 @@
     const spec = t && specOf(t);
     if (!spec) { toast('Nothing to copy yet.', true); return; }
     try {
-      const r = await api.copyTSV(spec, t.opts, false);
+      const r = await api.copyTSV(spec, t.opts);
       toast(`Copied ${fmt(r.rows)} rows. Paste into Excel or Google Sheets.`);
     } catch (e) { fail(e); }
   }
@@ -484,9 +511,9 @@
     $('stConn').textContent = s ? `${s.info.label} · ${s.info.version}` : `${S.sources.size} open`;
     $('stTime').textContent = S.lastMs !== null && t && t.kind === 'query' ? `Query ${S.lastMs} ms` : '';
     if (note !== undefined) $('stNote').textContent = note || '';
-    else if (s && s.info.kind !== 'sqlite' && s.info.file) $('stNote').textContent = 'Read-only view of the file, no database created';
+    else if (s && s.info.kind !== 'sqlite' && s.info.file) $('stNote').textContent = 'Viewing a temporary copy. Your file is not changed.';
+    else if (s && s.info.kind === 'sqlite') $('stNote').textContent = 'Changes from queries are saved straight to the file';
     else $('stNote').textContent = '';
-    $('btnSaveDb').hidden = !(s && s.info.kind === 'sqlite' && s.dirty);
   }
 
   // ---------- connection dialog ----------
@@ -632,15 +659,6 @@
   $('btnXLSX').addEventListener('click', () => exportCurrent('xlsx'));
   $('btnAll').addEventListener('click', exportAll);
   $('btnCopy').addEventListener('click', copyPage);
-  $('btnSaveDb').addEventListener('click', async () => {
-    const t = activeTab();
-    if (!t) return;
-    try {
-      const r = await api.saveSqlite(t.sourceId, false);
-      if (!r.canceled) { S.sources.get(t.sourceId).dirty = false; updateStatus(); toast(`Saved to ${r.file}`); }
-    } catch (e) { fail(e); }
-  });
-
   document.querySelectorAll('.welcome .card').forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.act;
     if (a === 'file') openFiles(); else openConnDialog(null, a);

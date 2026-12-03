@@ -6,9 +6,12 @@ const store = require('./store');
 const { MySQLSource } = require('./sources/mysql');
 const { PostgresSource } = require('./sources/postgres');
 const { SQLiteSource } = require('./sources/sqlite');
-const { FileTablesSource } = require('./sources/filetables');
+const { FileTablesSource, cleanTempDir } = require('./sources/filetables');
 const { MemTable } = require('./sources/memtable');
 const { writeCSV, writeXLSX, toTSV } = require('./export');
+
+const tempDir = () => path.join(app.getPath('temp'), 'sql-sheet');
+const imports = new Map(); // importId -> { canceled }
 
 let win = null;
 const sources = new Map(); // id -> source
@@ -46,7 +49,7 @@ function makeSource(cfg) {
     case 'mysql': return new MySQLSource(cfg);
     case 'postgres': return new PostgresSource(cfg);
     case 'sqlite': return new SQLiteSource(cfg);
-    case 'sqlfile': case 'csv': case 'xlsx': return new FileTablesSource({ ...cfg, kind: cfg.type });
+    case 'sqlfile': case 'csv': case 'xlsx': return new FileTablesSource({ ...cfg, kind: cfg.type, tempDir: tempDir() });
     default: throw new Error('Unknown connection type: ' + cfg.type);
   }
 }
@@ -88,10 +91,11 @@ function resolveSpec(spec) {
   return { kind: 'table', src };
 }
 
-async function getAll(spec, opts) {
+/** { columns, batches } for any table or query result, read in pieces. */
+async function exportOf(spec, opts) {
   const r = resolveSpec(spec);
-  if (r.kind === 'result') return r.table.all(opts);
-  return r.src.allRows(spec.db, spec.ref, opts);
+  if (r.kind === 'result') return r.table.exportRows(opts);
+  return r.src.exportRows(spec.db, spec.ref, opts);
 }
 
 const safeName = (s) => String(s || 'export').replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'export';
@@ -134,15 +138,33 @@ handle('file:openDialog', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 
-handle('file:open', async (file) => {
+handle('file:open', async (file, importId) => {
   const type = detectFileType(file);
   const cfg = { type, file, name: path.basename(file) };
   const src = makeSource(cfg);
-  await src.open();
+  const job = { canceled: false };
+  if (importId) imports.set(importId, job);
+  try {
+    await src.open({
+      isCanceled: () => job.canceled,
+      onProgress: (p) => { if (win && importId) win.webContents.send('progress', { importId, file, ...p }); },
+    });
+  } catch (e) {
+    await src.close().catch(() => {});
+    throw e;
+  } finally {
+    imports.delete(importId);
+  }
   const id = newId('s');
   sources.set(id, src);
   store.addRecent({ file, type });
   return describe(id, src, cfg);
+});
+
+handle('file:cancel', async (importId) => {
+  const j = imports.get(importId);
+  if (j) j.canceled = true;
+  return true;
 });
 
 handle('source:close', async (id) => {
@@ -165,11 +187,14 @@ handle('data:query', async (sourceId, db, sql) => {
   const t0 = Date.now();
   const r = await src.query(db, sql);
   const ms = Date.now() - t0;
-  if (!r.columns) return { resultId: null, message: r.message, note: r.note, ms, dirty: !!src.dirty };
+  if (!r.columns) return { resultId: null, message: r.message, note: r.note, ms };
   const id = newId('r');
   results.set(id, new MemTable(r.columns, r.rows));
-  while (results.size > 30) results.delete(results.keys().next().value);
-  return { resultId: id, columns: r.columns, total: r.rows.length, note: r.note, ms, dirty: !!src.dirty };
+  while (results.size > 10) results.delete(results.keys().next().value);
+  const note = r.truncated
+    ? `Showing the first ${r.rows.length.toLocaleString()} rows. Add a LIMIT or WHERE, or export the table itself for every row.`
+    : r.note;
+  return { resultId: id, columns: r.columns, total: r.rows.length, note, ms, truncated: !!r.truncated };
 });
 
 handle('data:export', async (spec, opts, format, name) => {
@@ -180,10 +205,11 @@ handle('data:export', async (spec, opts, format, name) => {
     filters: [ext === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'Excel workbook', extensions: ['xlsx'] }],
   });
   if (r.canceled || !r.filePath) return { canceled: true };
-  const data = await getAll(spec, opts);
-  if (ext === 'csv') await writeCSV(r.filePath, data.columns, data.rows);
-  else await writeXLSX(r.filePath, [{ name: safeName(name), columns: data.columns, rows: data.rows }]);
-  return { file: r.filePath, rows: data.rows.length };
+  const data = await exportOf(spec, opts);
+  const rows = ext === 'csv'
+    ? await writeCSV(r.filePath, data.columns, data.batches)
+    : await writeXLSX(r.filePath, [{ name: safeName(name), columns: data.columns, rows: data.batches }]);
+  return { file: r.filePath, rows };
 });
 
 handle('data:exportAll', async (sourceId, db, name, format) => {
@@ -195,8 +221,8 @@ handle('data:exportAll', async (sourceId, db, name, format) => {
     if (r.canceled || !r.filePaths[0]) return { canceled: true };
     const dir = r.filePaths[0];
     for (const t of tables) {
-      const d = await src.allRows(db, t.ref);
-      await writeCSV(path.join(dir, `${safeName(t.name)}.csv`), d.columns, d.rows);
+      const d = await src.exportRows(db, t.ref);
+      await writeCSV(path.join(dir, `${safeName(t.name)}.csv`), d.columns, d.batches);
     }
     return { file: dir, tables: tables.length };
   }
@@ -208,34 +234,18 @@ handle('data:exportAll', async (sourceId, db, name, format) => {
   if (r.canceled || !r.filePath) return { canceled: true };
   await writeXLSX(r.filePath, async function* gen() {
     for (const t of tables) {
-      const d = await src.allRows(db, t.ref);
-      yield { name: t.name, columns: d.columns, rows: d.rows };
+      const d = await src.exportRows(db, t.ref);
+      yield { name: t.name, columns: d.columns, rows: d.batches };
     }
   });
   return { file: r.filePath, tables: tables.length };
 });
 
-handle('data:copy', async (spec, opts, all) => {
-  let data;
-  if (all) data = await getAll(spec, opts);
-  else {
-    const r = resolveSpec(spec);
-    data = r.kind === 'result' ? r.table.page(opts) : await r.src.page(spec.db, spec.ref, opts);
-  }
+handle('data:copy', async (spec, opts) => {
+  const r = resolveSpec(spec);
+  const data = r.kind === 'result' ? r.table.page(opts) : await r.src.page(spec.db, spec.ref, opts);
   clipboard.writeText(toTSV(data.columns, data.rows));
   return { rows: data.rows.length };
-});
-
-handle('sqlite:save', async (sourceId, saveAs) => {
-  const src = resolveSpec({ sourceId }).src;
-  if (src.kind !== 'sqlite') throw new Error('Only SQLite databases can be saved.');
-  let target = null;
-  if (saveAs || !src.cfg.file) {
-    const r = await dialog.showSaveDialog(win, { title: 'Save database as', defaultPath: src.cfg.file || 'database.sqlite', filters: [{ name: 'SQLite 3 database', extensions: ['sqlite', 'db', 'sqlite3'] }] });
-    if (r.canceled || !r.filePath) return { canceled: true };
-    target = r.filePath;
-  }
-  return { file: src.save(target) };
 });
 
 // ---------- window ----------
@@ -271,7 +281,7 @@ function buildMenu() {
     { role: 'viewMenu' },
     {
       role: 'help',
-      submenu: [{ label: 'Project page', click: () => shell.openExternal('https://github.com/') }],
+      submenu: [{ label: 'Project page', click: () => shell.openExternal('https://github.com/ANIK-01/sql-sheet') }],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
@@ -305,12 +315,22 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  cleanTempDir(tempDir());
   buildMenu();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('window-all-closed', async () => {
-  await Promise.all([...sources.values()].map((s) => s.close().catch(() => {})));
+let quitting = false;
+app.on('before-quit', (e) => {
+  // close files first so temporary copies are deleted
+  if (quitting || !sources.size) return;
+  e.preventDefault();
+  quitting = true;
+  for (const j of imports.values()) j.canceled = true;
+  Promise.all([...sources.values()].map((s) => s.close().catch(() => {}))).finally(() => { sources.clear(); app.quit(); });
+});
+
+app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

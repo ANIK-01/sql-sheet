@@ -3,6 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "description": "Desktop SQL viewer with a spreadsheet grid. Connects to MySQL/MariaDB and PostgreSQL (XAMPP, Laragon, any server), opens SQLite, .sql dumps, CSV and XLSX offline, and exports to CSV or XLSX.",
+  "homepage": "https://github.com/ANIK-01/sql-sheet",
+  "author": {
+    "name": "ANIK-01",
+    "email": "ANIK-01@users.noreply.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ANIK-01/sql-sheet.git"
+  },
   "main": "src/main/main.js",
   "license": "MIT",
   "scripts": {
@@ -14,10 +23,10 @@
     "build:linux": "electron-builder --linux"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "exceljs": "^4.4.0",
     "mysql2": "^3.26.1",
-    "pg": "^8.23.1",
-    "sql.js": "^1.17.0",
-    "exceljs": "^4.4.0"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "electron": "^45.6.0",
@@ -50,7 +59,9 @@
         "deb"
       ],
       "category": "Development",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "maintainer": "ANIK-01 <ANIK-01@users.noreply.github.com>",
+      "synopsis": "SQL viewer with a spreadsheet grid and CSV/XLSX export"
     },
     "nsis": {
       "oneClick": false,
@@ -59,6 +70,10 @@
     "directories": {
       "buildResources": "build",
       "output": "dist"
-    }
+    },
+    "npmRebuild": false,
+    "asarUnpack": [
+      "node_modules/better-sqlite3/prebuilds/**"
+    ]
   }
 }

@@ -77,7 +77,6 @@
         <span id="stConn">Not connected</span>
         <span id="stTime"></span>
         <span id="stNote" class="spacer"></span>
-        <button id="btnSaveDb" class="small-btn" hidden>Save changes to file</button>
       </footer>
     </main>
   </div>
@@ -136,6 +135,12 @@
         <button type="button" class="primary" id="cellClose">Close</button>
       </div>
     </div>
+  </div>
+
+  <div class="progress" id="progress" hidden role="status" aria-live="polite">
+    <div class="pg-top"><b id="pgName"></b><button type="button" id="pgCancel" class="small">Cancel</button></div>
+    <div class="bar"><div id="pgBar"></div></div>
+    <div class="pg-text" id="pgText">Starting…</div>
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

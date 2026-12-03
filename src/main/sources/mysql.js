@@ -88,26 +88,65 @@ class MySQLSource {
     };
   }
 
-  async allRows(db, table, { sort = null, dir = 'asc', filter = '' } = {}) {
-    const w = await this._where(db, table, filter);
-    const order = sort ? ` ORDER BY ${q(sort)} ${dir === 'desc' ? 'DESC' : 'ASC'}` : '';
-    const [rows, fields] = await this.pool.query({
-      sql: `SELECT * FROM ${q(db)}.${q(table)}${w.sql}${order}`, rowsAsArray: true,
-    }, w.params);
-    return { columns: fields.map((f) => f.name), rows: normalizeRows(rows) };
+  /** Streams a statement's rows in batches through one connection; stops early if the reader does. */
+  async *_stream(sql, params) {
+    const pc = await this.pool.getConnection();
+    let finished = false;
+    try {
+      const st = pc.connection.query({ sql, rowsAsArray: true }, params).stream({ highWaterMark: 2000 });
+      let batch = [];
+      for await (const row of st) {
+        batch.push(row);
+        if (batch.length >= 5000) { yield normalizeRows(batch); batch = []; }
+      }
+      if (batch.length) yield normalizeRows(batch);
+      finished = true;
+    } finally {
+      if (finished) pc.release(); else pc.destroy(); // a half-read result can't be reused
+    }
   }
 
-  async query(db, sql) {
-    const conn = await this.pool.getConnection();
+  async exportRows(db, table, { sort = null, dir = 'asc', filter = '' } = {}) {
+    const w = await this._where(db, table, filter);
+    const order = sort ? ` ORDER BY ${q(sort)} ${dir === 'desc' ? 'DESC' : 'ASC'}` : '';
+    const columns = (await this.columns(db, table)).map((c) => c.c);
+    return { columns, batches: this._stream(`SELECT * FROM ${q(db)}.${q(table)}${w.sql}${order}`, w.params) };
+  }
+
+  /** Runs any statement. Results bigger than cap rows are cut off so they can't fill memory. */
+  async query(db, sql, cap = 200000) {
+    const pc = await this.pool.getConnection();
+    let reusable = true;
     try {
-      if (db) await conn.query(`USE ${q(db)}`);
-      const [res, fields] = await conn.query({ sql, rowsAsArray: true });
-      if (Array.isArray(res) && fields) {
-        return { columns: fields.map((f) => f.name), rows: normalizeRows(res) };
-      }
-      return { columns: null, rows: [], affected: res.affectedRows, message: `${res.affectedRows} row(s) affected` };
+      if (db) await pc.query(`USE ${q(db)}`);
+      return await new Promise((resolve, reject) => {
+        let columns = null, header = null, truncated = false;
+        const rows = [];
+        const st = pc.connection.query({ sql, rowsAsArray: true });
+        st.on('fields', (f) => { if (f) columns = f.map((x) => x.name); });
+        st.on('result', (r) => {
+          if (!columns) { header = r; return; }
+          if (rows.length >= cap) {
+            if (!truncated) { truncated = true; reusable = false; pc.connection.destroy(); finish(); }
+            return;
+          }
+          rows.push(r);
+        });
+        st.on('error', (e) => { if (!truncated) reject(e); });
+        st.on('end', () => finish());
+        let done = false;
+        function finish() {
+          if (done) return;
+          done = true;
+          if (columns) resolve({ columns, rows: normalizeRows(rows), truncated });
+          else {
+            const n = header && header.affectedRows !== undefined ? header.affectedRows : 0;
+            resolve({ columns: null, rows: [], affected: n, message: `${n} row(s) affected` });
+          }
+        }
+      });
     } finally {
-      conn.release();
+      if (reusable) pc.release(); else pc.destroy();
     }
   }
 

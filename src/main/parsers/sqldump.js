@@ -229,127 +229,238 @@ function copyUnescape(v) {
 }
 
 /**
- * @param {string} text  full file contents
+ * Reads a dump in pieces, so files of any size work. Feed text with push(), then call end().
+ * Calls back with what it finds:
+ *   onCreate(table, columns, types)
+ *   onRows(table, columns | null, rows)      INSERT or COPY data, in batches
+ * Statements it doesn't need (SET, LOCK, ALTER, functions...) are skipped.
+ */
+class DumpStream {
+  constructor(handlers, dialect) {
+    this.h = handlers;
+    this.dialect = dialect || null;
+    this.buf = '';
+    this.pos = 0;
+    this.start = -1; // start of the statement being read
+    this.quote = null;
+    this.quoteBs = false;
+    this.dollar = null;
+    this.mode = 'sql'; // 'sql' | 'copy-skipline' | 'copy'
+    this.copy = null;
+    this.copyRows = [];
+    this.statements = 0;
+    this.skipped = 0;
+    this.ended = false;
+  }
+
+  push(chunk) {
+    if (this.buf.length === 0 && this.pos === 0 && !this.statements && chunk.charCodeAt(0) === 0xfeff) chunk = chunk.slice(1);
+    this.buf += chunk;
+    if (!this.dialect) {
+      if (this.buf.length < 200000) return; // wait for enough text to tell the dialect
+      this.dialect = detectDialect(this.buf.slice(0, 200000));
+    }
+    this._run();
+  }
+
+  end() {
+    this.ended = true;
+    if (!this.dialect) this.dialect = detectDialect(this.buf.slice(0, 200000));
+    this._run();
+    if (this.start >= 0) {
+      const tail = this.buf.slice(this.start).trim();
+      if (tail) this._statement(tail);
+      this.start = -1;
+    }
+    this._flushCopy();
+  }
+
+  _run() {
+    const b = this.buf;
+    const n = b.length;
+    const limit = this.ended ? n : n - 64; // keep lookahead room at chunk edges
+    const bs = this.dialect === 'mysql';
+    const isPg = this.dialect === 'postgres';
+    let i = this.pos;
+    const special = /['"`;\-\/$#]/g;
+
+    while (i < limit) {
+      if (this.mode !== 'sql') {
+        const nl = b.indexOf('\n', i);
+        if (nl < 0) { if (this.ended) i = n; break; }
+        if (this.mode === 'copy-skipline') { this.mode = 'copy'; i = nl + 1; continue; }
+        let line = b.slice(i, nl);
+        if (line.endsWith('\r')) line = line.slice(0, -1);
+        i = nl + 1;
+        if (line === '\\.') { this._flushCopy(); this.mode = 'sql'; this.copy = null; continue; }
+        this._copyLine(line);
+        continue;
+      }
+
+      if (this.quote) {
+        const q = this.quote;
+        let j = b.indexOf(q, i);
+        if (this.quoteBs) {
+          const k = b.indexOf('\\', i);
+          if (k >= 0 && (j < 0 || k < j)) { if (k + 1 >= limit && !this.ended) { i = k; break; } i = k + 2; continue; }
+        }
+        if (j < 0 || (j + 1 >= limit && !this.ended)) { i = j < 0 ? Math.max(i, limit) : j; if (j < 0) i = limit; break; }
+        if (b[j + 1] === q) { i = j + 2; continue; }
+        this.quote = null;
+        i = j + 1;
+        continue;
+      }
+
+      if (this.dollar) {
+        const j = b.indexOf(this.dollar, i);
+        if (j < 0) { i = Math.max(i, limit - this.dollar.length); break; }
+        i = j + this.dollar.length;
+        this.dollar = null;
+        continue;
+      }
+
+      if (this.start < 0) {
+        // between statements: skip blanks and comments
+        const c = b[i];
+        if (c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === ';') { i++; continue; }
+        if ((c === '-' && b[i + 1] === '-') || (c === '#' && bs)) {
+          const e = b.indexOf('\n', i);
+          if (e < 0) { if (this.ended) i = n; break; }
+          i = e + 1; continue;
+        }
+        if (c === '/' && b[i + 1] === '*') {
+          const e = b.indexOf('*/', i + 2);
+          if (e < 0) { if (this.ended) i = n; break; }
+          i = e + 2; continue;
+        }
+        this.start = i;
+      }
+
+      special.lastIndex = i;
+      const m = special.exec(b);
+      if (!m || m.index >= limit) { i = limit; break; }
+      i = m.index;
+      const c = m[0];
+      if (c === "'") {
+        this.quote = "'";
+        this.quoteBs = bs || (isPg && /[Ee]/.test(b[i - 1] || '') && !/\w/.test(b[i - 2] || ''));
+        i++; continue;
+      }
+      if (c === '"' || c === '`') { this.quote = c; this.quoteBs = false; i++; continue; }
+      if (c === '-') {
+        if (b[i + 1] === '-') { const e = b.indexOf('\n', i); if (e < 0) { if (this.ended) i = n; break; } i = e + 1; } else i++;
+        continue;
+      }
+      if (c === '/') {
+        if (b[i + 1] === '*') { const e = b.indexOf('*/', i + 2); if (e < 0) { if (this.ended) i = n; break; } i = e + 2; } else i++;
+        continue;
+      }
+      if (c === '$') {
+        if (isPg) {
+          const dm = /^\$[A-Za-z_]*\$/.exec(b.slice(i, i + 64));
+          if (dm) { this.dollar = dm[0]; i += dm[0].length; continue; }
+        }
+        i++; continue;
+      }
+      if (c === '#') { i++; continue; }
+      // ';' ends the statement
+      const stmt = b.slice(this.start, i).trim();
+      this.start = -1;
+      i++;
+      this._statement(stmt);
+    }
+
+    // drop text that has been fully read
+    const keep = this.start >= 0 ? Math.min(this.start, i) : i;
+    if (keep > 1 << 20 || keep === n) {
+      this.buf = b.slice(keep);
+      i -= keep;
+      if (this.start >= 0) this.start -= keep;
+    }
+    this.pos = i;
+  }
+
+  _statement(stmt) {
+    if (!stmt) return;
+    this.statements++;
+    const head = stmt.slice(0, 12).toUpperCase();
+    const bs = this.dialect === 'mysql';
+    if (head.startsWith('CREATE')) {
+      const c = parseCreate(stmt, bs);
+      if (c) this.h.onCreate(c.key, c.columns, c.types); else this.skipped++;
+      return;
+    }
+    if (head.startsWith('INSERT') || head.startsWith('REPLACE')) {
+      const r = parseInsert(stmt, this.dialect);
+      if (!r || r.unsupported) { this.skipped++; return; }
+      if (r.rows.length) this.h.onRows(r.key, r.columns && r.columns.length ? r.columns : null, r.rows);
+      return;
+    }
+    if (head.startsWith('COPY')) {
+      const m = /^COPY\s+(\S+(?:\s*\.\s*\S+)?)\s*(?:\(([^)]*)\))?\s+FROM\s+stdin/i.exec(stmt);
+      if (!m) { this.skipped++; return; }
+      this.copy = { key: tableKey(m[1]), columns: m[2] ? m[2].split(',').map((x) => unquoteIdent(x)) : null };
+      this.mode = 'copy-skipline';
+      return;
+    }
+    this.skipped++;
+  }
+
+  _copyLine(line) {
+    this.copyRows.push(line.split('\t').map(copyUnescape));
+    if (this.copyRows.length >= 5000) this._flushCopy();
+  }
+
+  _flushCopy() {
+    if (this.copy && this.copyRows.length) {
+      this.h.onRows(this.copy.key, this.copy.columns, this.copyRows);
+      this.copyRows = [];
+    }
+  }
+}
+
+/**
+ * Reads a whole dump held in a string. Used by tests and small files.
  * @returns {{dialect:string, tables:Array<{name,columns,types,rows}>, statements:number, skipped:number}}
  */
 function parseDump(text) {
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  const dialect = detectDialect(text.slice(0, 200000));
-  const backslash = dialect === 'mysql';
   const tables = new Map();
   const get = (key) => {
     let t = tables.get(key);
     if (!t) { t = { name: key, columns: [], types: [], rows: [] }; tables.set(key, t); }
     return t;
   };
-  let statements = 0, skipped = 0;
-  const n = text.length;
-  let i = 0;
-
-  const handle = (stmt, endIdx) => {
-    statements++;
-    const head = stmt.slice(0, 12).toUpperCase();
-    if (head.startsWith('CREATE')) {
-      const c = parseCreate(stmt, backslash);
-      if (c) {
-        const t = get(c.key);
-        if (!t.columns.length) { t.columns = c.columns; t.types = c.types; }
-      } else skipped++;
-      return endIdx;
-    }
-    if (head.startsWith('INSERT') || head.startsWith('REPLACE')) {
-      const r = parseInsert(stmt, dialect);
-      if (!r || r.unsupported) { skipped++; return endIdx; }
-      const t = get(r.key);
-      if (r.columns && r.columns.length) {
-        if (!t.columns.length) { t.columns = r.columns.slice(); t.types = r.columns.map(() => ''); }
-        const map = r.columns.map((c) => {
+  const ds = new DumpStream({
+    onCreate(key, columns, types) {
+      const t = get(key);
+      if (!t.columns.length) { t.columns = columns; t.types = types; }
+    },
+    onRows(key, cols, rows) {
+      const t = get(key);
+      if (cols) {
+        if (!t.columns.length) { t.columns = cols.slice(); t.types = cols.map(() => ''); }
+        const map = cols.map((c) => {
           let k = t.columns.indexOf(c);
           if (k < 0) { t.columns.push(c); t.types.push(''); k = t.columns.length - 1; }
           return k;
         });
-        for (const row of r.rows) {
+        for (const row of rows) {
           const full = new Array(t.columns.length).fill(null);
           map.forEach((k, idx) => { full[k] = row[idx]; });
           t.rows.push(full);
         }
-      } else {
-        for (const row of r.rows) t.rows.push(row);
-      }
-      return endIdx;
-    }
-    if (head.startsWith('COPY')) {
-      const m = /^COPY\s+(\S+(?:\s*\.\s*\S+)?)\s*(?:\(([^)]*)\))?\s+FROM\s+stdin/i.exec(stmt);
-      if (!m) { skipped++; return endIdx; }
-      const t = get(tableKey(m[1]));
-      const cols = m[2] ? m[2].split(',').map((c) => unquoteIdent(c)) : null;
-      if (cols && !t.columns.length) { t.columns = cols; t.types = cols.map(() => ''); }
-      const map = cols ? cols.map((c) => t.columns.indexOf(c)) : null;
-      // data starts on the next line
-      let p = text.indexOf('\n', endIdx);
-      if (p < 0) return n;
-      p++;
-      while (p < n) {
-        let e = text.indexOf('\n', p);
-        if (e < 0) e = n;
-        let line = text.slice(p, e);
-        if (line.endsWith('\r')) line = line.slice(0, -1);
-        p = e + 1;
-        if (line === '\\.') break;
-        const vals = line.split('\t').map(copyUnescape);
-        if (map && map.every((k) => k >= 0)) {
-          const full = new Array(t.columns.length).fill(null);
-          map.forEach((k, idx) => { full[k] = vals[idx]; });
-          t.rows.push(full);
-        } else t.rows.push(vals);
-      }
-      return p;
-    }
-    skipped++;
-    return endIdx;
-  };
-
-  while (i < n) {
-    // skip whitespace and comments
-    const c = text[i];
-    if (c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === ';') { i++; continue; }
-    if (c === '-' && text[i + 1] === '-') { const e = text.indexOf('\n', i); i = e < 0 ? n : e + 1; continue; }
-    if (c === '#' && dialect === 'mysql') { const e = text.indexOf('\n', i); i = e < 0 ? n : e + 1; continue; }
-    if (c === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
-    // read statement until ; outside quotes
-    const start = i;
-    let j = i;
-    let dollarTag = null;
-    for (; j < n; j++) {
-      const ch = text[j];
-      if (dollarTag) {
-        if (ch === '$' && text.startsWith(dollarTag, j)) { j += dollarTag.length - 1; dollarTag = null; }
-        continue;
-      }
-      if (ch === "'") {
-        const eStr = dialect === 'postgres' && /[Ee]/.test(text[j - 1] || '') && !/\w/.test(text[j - 2] || '');
-        j = skipQuoted(text, j, backslash || eStr) - 1; continue;
-      }
-      if (ch === '"' || ch === '`') { j = skipQuoted(text, j, false) - 1; continue; }
-      if (ch === '-' && text[j + 1] === '-') { const e = text.indexOf('\n', j); j = (e < 0 ? n : e) - 1; continue; }
-      if (ch === '/' && text[j + 1] === '*') { const e = text.indexOf('*/', j + 2); j = (e < 0 ? n : e + 2) - 1; continue; }
-      if (ch === '$' && dialect === 'postgres') {
-        const m = /^\$[A-Za-z_]*\$/.exec(text.slice(j, j + 64));
-        if (m) { dollarTag = m[0]; j += m[0].length - 1; continue; }
-      }
-      if (ch === ';') break;
-    }
-    const stmt = text.slice(start, j).trim();
-    i = handle(stmt, j + 1);
-  }
-
+      } else for (const row of rows) t.rows.push(row);
+    },
+  });
+  ds.push(text);
+  ds.end();
   const out = [];
   for (const t of tables.values()) {
     const width = Math.max(t.columns.length, ...t.rows.slice(0, 1000).map((r) => r.length));
     while (t.columns.length < width) { t.columns.push('col' + (t.columns.length + 1)); t.types.push(''); }
     out.push(t);
   }
-  return { dialect, tables: out, statements, skipped };
+  return { dialect: ds.dialect, tables: out, statements: ds.statements, skipped: ds.skipped };
 }
 
-module.exports = { parseDump, detectDialect };
+module.exports = { parseDump, DumpStream, detectDialect };

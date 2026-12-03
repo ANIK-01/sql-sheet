@@ -40,3 +40,23 @@ test('sqlite dump', () => {
   assert.deepEqual(p.columns, ['id', 'name', 'path']);
   assert.deepEqual(p.rows, [[1, 'Rex', 'C:\\dir\\'], [2, "Mia's cat", null]]);
 });
+
+test('streaming in small pieces gives the same result', () => {
+  const { DumpStream } = require('../src/main/parsers/sqldump');
+  for (const f of ['fixtures_mysql.sql', 'fixtures_pg.sql', 'fixtures_sqlite.sql']) {
+    const text = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    const whole = parseDump(text);
+    for (const size of [1, 2, 3, 7, 13, 64, 65, 100]) {
+      const got = new Map();
+      const ds = new DumpStream({
+        onCreate: (k, c) => { if (!got.has(k)) got.set(k, { columns: c, rows: [] }); },
+        onRows: (k, c, rows) => { if (!got.has(k)) got.set(k, { columns: c, rows: [] }); got.get(k).rows.push(...rows); },
+      }, whole.dialect);
+      for (let i = 0; i < text.length; i += size) ds.push(text.slice(i, i + size));
+      ds.end();
+      for (const t of whole.tables) {
+        assert.deepEqual(got.get(t.name).rows.map((r) => r.filter((v) => v !== null)), t.rows.map((r) => r.filter((v) => v !== null)), `${f} chunk ${size} table ${t.name}`);
+      }
+    }
+  }
+});

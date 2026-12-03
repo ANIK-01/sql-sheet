@@ -46,6 +46,10 @@ class MemTable {
   all(opts) {
     return { columns: this.columns, rows: this.view(opts || {}) };
   }
+
+  async exportRows(opts) {
+    return { columns: this.columns, batches: this.view(opts || {}) };
+  }
 }
 
 module.exports = { MemTable };
