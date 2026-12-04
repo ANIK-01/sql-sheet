@@ -1,6 +1,7 @@
 //! SQL Sheet back end. This file only wires the app together; logic lives in the modules.
 
 pub mod core;
+pub mod drivers;
 pub mod error;
 
 pub fn run() {
