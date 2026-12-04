@@ -6,6 +6,7 @@
 pub mod config;
 mod errors;
 pub mod mysql;
+pub mod postgres;
 pub mod sqlite;
 
 use crate::core::Driver;
@@ -30,7 +31,7 @@ pub struct DriverInfo {
 }
 
 pub fn catalog() -> Vec<DriverInfo> {
-    vec![mysql::info(), sqlite::info()]
+    vec![mysql::info(), postgres::info(), sqlite::info()]
 }
 
 pub fn info(id: &str) -> AppResult<DriverInfo> {
@@ -42,6 +43,7 @@ pub async fn connect(cfg: &ConnectConfig, endpoint: Option<Endpoint>) -> AppResu
     let server_at = |default_port| endpoint.clone().unwrap_or_else(|| cfg.endpoint(default_port));
     match cfg.driver.as_str() {
         "mysql" => Ok(Arc::new(mysql::MySqlDriver::connect(cfg, server_at(3306)).await?)),
+        "postgres" => Ok(Arc::new(postgres::PgDriver::connect(cfg, server_at(5432)).await?)),
         "sqlite" => Ok(Arc::new(sqlite::SqliteDriver::open(&cfg.file, false, false).await?)),
         other => Err(AppError::msg(format!("Unknown database type: {other}"))),
     }
