@@ -1,0 +1,33 @@
+import { api } from '../../api';
+import { get, patchTab, set, toast } from '../../state/store';
+import { loadPage } from '../tabs/actions';
+import { loadTables } from '../explorer/actions';
+
+/** Runs the selected text, or the whole editor, on the tab's source and database. */
+export async function runQuery(tabId: string, sql: string) {
+  const t = get().tabs.find((x) => x.id === tabId);
+  if (!t) return;
+  const text = sql.trim();
+  if (!text) return toast('Write a query first.', true);
+  set((s) => ({ pages: { ...s.pages, [tabId]: { page: s.pages[tabId]?.page ?? null, loading: true } } }));
+  try {
+    const r = await api.query.run(t.sourceId, t.db, text);
+    patchTab(tabId, {
+      resultId: r.resultId,
+      message: r.resultId ? '' : r.message,
+      note: r.note,
+      ms: r.ms,
+      view: { ...t.view, offset: 0, sort: null, desc: false, filter: '' },
+    });
+    if (r.truncated) toast(r.note);
+    if (!r.resultId) {
+      toast(r.message || 'Done.');
+      const db = t.db ?? 'main';
+      if (get().sources[t.sourceId]?.dbs?.[db]?.tables) loadTables(t.sourceId, db); // tables may have changed
+    }
+    await loadPage(tabId);
+  } catch (e) {
+    patchTab(tabId, { resultId: null, message: (e as Error).message, note: '' });
+    set((s) => ({ pages: { ...s.pages, [tabId]: { page: null, loading: false, error: (e as Error).message } } }));
+  }
+}

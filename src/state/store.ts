@@ -1,0 +1,139 @@
+// App state (zustand). Only state and simple setters live here; each feature keeps its own
+// async actions in features/<name>/actions.ts.
+import { create } from 'zustand';
+import type { DriverInfo, Page, Progress, RecentFile, SavedConnection, Settings, SourceInfo, TableInfo, TableRef } from '../api';
+
+export interface DbNode {
+  open: boolean;
+  tables: TableInfo[] | null;
+  loading?: boolean;
+}
+
+export interface SourceNode {
+  info: SourceInfo;
+  open: boolean;
+  dbs: Record<string, DbNode> | null;
+  dbOrder: string[];
+}
+
+export type TabKind = 'table' | 'query' | 'db';
+
+export interface View {
+  offset: number;
+  limit: number;
+  sort: string | null;
+  desc: boolean;
+  filter: string;
+}
+
+export interface Tab {
+  id: string;
+  kind: TabKind;
+  sourceId: string;
+  db: string | null;
+  table?: TableRef;
+  title: string;
+  sql?: string;
+  resultId?: string | null;
+  /** Message instead of a grid (e.g. "3 row(s) affected"). */
+  message?: string;
+  note?: string;
+  ms?: number;
+  view: View;
+  widths?: Record<string, number>;
+}
+
+export interface PageState {
+  page: Page | null;
+  loading: boolean;
+  error?: string;
+  /** For the database overview: which row opens which table. */
+  refs?: TableRef[];
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  error?: boolean;
+}
+
+export interface ImportJob {
+  id: string;
+  file: string;
+  progress: Progress | null;
+}
+
+export interface ConnDialogState {
+  editing?: SavedConnection;
+  driver?: string;
+}
+
+interface AppState {
+  drivers: DriverInfo[];
+  saved: SavedConnection[];
+  recent: RecentFile[];
+  settings: Settings;
+  sources: Record<string, SourceNode>;
+  sourceOrder: string[];
+  /** saved connection id -> open source id */
+  savedToSource: Record<string, string>;
+  tabs: Tab[];
+  activeTab: string | null;
+  pages: Record<string, PageState>;
+  toasts: Toast[];
+  importJob: ImportJob | null;
+  tableSearch: string;
+  connDialog: ConnDialogState | null;
+  cell: { title: string; text: string; meta: string } | null;
+}
+
+export const useApp = create<AppState>(() => ({
+  drivers: [],
+  saved: [],
+  recent: [],
+  settings: { theme: 'system', tempDir: '', pageSize: 100 },
+  sources: {},
+  sourceOrder: [],
+  savedToSource: {},
+  tabs: [],
+  activeTab: null,
+  pages: {},
+  toasts: [],
+  importJob: null,
+  tableSearch: '',
+  connDialog: null,
+  cell: null,
+}));
+
+export const get = useApp.getState;
+export const set = useApp.setState;
+
+export const activeTab = () => {
+  const s = get();
+  return s.tabs.find((t) => t.id === s.activeTab) ?? null;
+};
+
+export function patchTab(id: string, patch: Partial<Tab>) {
+  set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+}
+
+export function patchSource(id: string, patch: Partial<SourceNode>) {
+  set((s) => (s.sources[id] ? { sources: { ...s.sources, [id]: { ...s.sources[id], ...patch } } } : {}));
+}
+
+export function patchDb(sourceId: string, db: string, patch: Partial<DbNode>) {
+  set((s) => {
+    const src = s.sources[sourceId];
+    if (!src?.dbs?.[db]) return {};
+    return { sources: { ...s.sources, [sourceId]: { ...src, dbs: { ...src.dbs, [db]: { ...src.dbs[db], ...patch } } } } };
+  });
+}
+
+let toastSeq = 0;
+export function toast(text: string, error = false) {
+  const id = ++toastSeq;
+  set((s) => ({ toasts: [...s.toasts, { id, text, error }] }));
+  setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), error ? 7000 : 3500);
+}
+
+export const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
