@@ -1,5 +1,5 @@
 use super::RowStream;
-use crate::core::{value::to_text, Cell};
+use crate::core::{value, value::to_text, Cell};
 use crate::error::{AppError, AppResult};
 use rust_xlsxwriter::{Format, Workbook, Worksheet};
 use serde_json::Value;
@@ -44,6 +44,10 @@ fn write_cell(ws: &mut Worksheet, row: u32, col: u16, c: &Cell) -> AppResult<()>
         }
         Value::Number(n) => {
             ws.write_number(row, col, n.as_f64().unwrap_or(0.0)).map_err(xerr)?;
+        }
+        Value::String(s) if value::plain_number(s).is_some() => {
+            // exact decimals from the database (e.g. "482.50") become real Excel numbers
+            ws.write_number(row, col, value::plain_number(s).unwrap_or(0.0)).map_err(xerr)?;
         }
         other => {
             let s = to_text(other);

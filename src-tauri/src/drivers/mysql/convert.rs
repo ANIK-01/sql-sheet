@@ -17,7 +17,7 @@ fn cell(type_name: &str, raw: Option<&[u8]>) -> Cell {
         return text().parse::<f64>().map(value::float).unwrap_or_else(|_| value::text(text()));
     }
     if t == "DECIMAL" || t == "NUMERIC" || t == "NEWDECIMAL" {
-        return value::number_or_text(&text());
+        return value::text(text()); // exact, e.g. 482.50 (Excel export still gets a number)
     }
     if t == "BIT" {
         return value::uint(b.iter().fold(0u64, |acc, x| (acc << 8) | *x as u64));

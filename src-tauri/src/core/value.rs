@@ -51,30 +51,35 @@ pub fn null() -> Cell {
     Value::Null
 }
 
-/// Text that looks like a plain number (from CSV files or DECIMAL columns) as a number,
-/// keeping codes with leading zeros ("00123") as text.
+/// The value of text that is a plain number ("42", "-3.50"), if Excel can hold it exactly
+/// (at most 15 digits). Codes with leading zeros ("00123") are not numbers.
+pub fn plain_number(s: &str) -> Option<f64> {
+    let t = s.trim();
+    let digits = t.strip_prefix('-').unwrap_or(t);
+    let (int_part, frac) = match digits.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (digits, None),
+    };
+    let ok = !int_part.is_empty()
+        && int_part.bytes().all(|b| b.is_ascii_digit())
+        && !(int_part.len() > 1 && int_part.starts_with('0'))
+        && frac.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
+        && int_part.len() + frac.map_or(0, str::len) <= 15;
+    if ok { t.parse().ok() } else { None }
+}
+
+/// Text that looks like a plain number (from CSV files) as a number, keeping codes with
+/// leading zeros ("00123") as text.
 pub fn number_or_text(s: &str) -> Cell {
     let t = s.trim();
     if t.is_empty() {
         return Value::Null;
     }
-    let digits = t.trim_start_matches('-');
-    let looks_numeric = !digits.is_empty()
-        && digits.chars().all(|c| c.is_ascii_digit() || c == '.')
-        && digits.matches('.').count() <= 1
-        && !digits.starts_with('.')
-        && !digits.ends_with('.')
-        && !(digits.len() > 1 && digits.starts_with('0') && !digits.starts_with("0."));
-    if looks_numeric && digits.replace('.', "").len() <= 15 {
-        if !t.contains('.') {
-            if let Ok(i) = t.parse::<i64>() {
-                return int(i);
-            }
-        } else if let Ok(f) = t.parse::<f64>() {
-            return float(f);
-        }
+    match plain_number(t) {
+        Some(_) if !t.contains('.') => t.parse::<i64>().map(int).unwrap_or_else(|_| Value::String(s.to_string())),
+        Some(f) => float(f),
+        None => Value::String(s.to_string()),
     }
-    Value::String(s.to_string())
 }
 
 /// A cell as plain text, for CSV, clipboard and text search.
@@ -102,5 +107,8 @@ mod tests {
         assert_eq!(number_or_text("12a"), text("12a"));
         assert_eq!(int(9_007_199_254_740_993), text("9007199254740993"));
         assert_eq!(bytes(&[1, 2]), text("0x0102"));
+        assert_eq!(plain_number("482.50"), Some(482.5));
+        assert_eq!(plain_number("00123"), None);
+        assert_eq!(plain_number("1234567890123456"), None);
     }
 }

@@ -17,7 +17,7 @@ fn cell(type_name: &str, raw: Option<&str>) -> Cell {
     match type_name.to_ascii_uppercase().as_str() {
         "INT2" | "INT4" | "INT8" | "OID" => s.parse::<i64>().map(value::int).unwrap_or_else(|_| value::text(s)),
         "FLOAT4" | "FLOAT8" => s.parse::<f64>().map(value::float).unwrap_or_else(|_| value::text(s)),
-        "NUMERIC" => value::number_or_text(&s),
+        "NUMERIC" => value::text(s), // exact, e.g. 12.50 (Excel export still gets a number)
         "BOOL" => value::boolean(s == "t" || s == "true"),
         "BYTEA" => match s.strip_prefix("\\x").and_then(hex_decode) {
             Some(bytes) => value::bytes(&bytes),

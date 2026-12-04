@@ -41,7 +41,7 @@ async fn postgres_end_to_end() {
     assert_eq!(r.rows.len(), 1);
     let row = &r.rows[0];
     assert_eq!(row[1], value::text("Zoë 100%_off"));
-    assert_eq!(row[2], value::float(12.5));
+    assert_eq!(row[2], value::text("12.50"), "decimals exactly as stored");
     assert!(row[3].as_str().unwrap().starts_with("2026-12-04"));
     assert_eq!(row[4], value::boolean(true));
     assert_eq!(row[5], value::text("0x00FF"));

@@ -41,7 +41,7 @@ async fn mysql_end_to_end() {
     assert_eq!(r.rows.len(), 1, "filter with % and _ matched literally");
     let row = &r.rows[0];
     assert_eq!(row[1], value::text("Zoë 100%_off"));
-    assert_eq!(row[2], value::float(12.5));
+    assert_eq!(row[2], value::text("12.50"), "decimals exactly as stored");
     assert_eq!(row[3], value::text("2026-12-04 10:30:00"));
     assert_eq!(row[4], value::text("18446744073709551615"));
     assert_eq!(row[5], value::text("0x00FF"));
