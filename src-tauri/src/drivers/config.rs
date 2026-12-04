@@ -39,6 +39,8 @@ pub struct ConnectConfig {
     /// Show MySQL's own databases (mysql, sys...).
     pub show_system: bool,
     pub tls: TlsConfig,
+    /// Optional SSH tunnel to reach a server that isn't open to the internet.
+    pub ssh: crate::net::SshConfig,
 }
 
 /// Where a server driver actually connects. Usually host:port from the config; with an

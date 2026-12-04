@@ -3,6 +3,7 @@
 pub mod core;
 pub mod drivers;
 pub mod error;
+pub mod net;
 
 pub fn run() {
     tauri::Builder::default()
