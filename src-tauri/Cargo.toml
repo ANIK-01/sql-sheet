@@ -24,6 +24,10 @@ thiserror = "2"
 sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "postgres", "json"] }
 futures = "0.3"
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa", "flate2"] }
+memchr = "2"
+csv = "1.4"
+calamine = { version = "0.39", features = ["dates"] }
+fs4 = "0.13"
 rusqlite = { version = "0.32", features = ["bundled"] }
 async-trait = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "time", "fs"] }
