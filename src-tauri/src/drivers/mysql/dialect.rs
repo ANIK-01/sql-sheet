@@ -10,6 +10,16 @@ impl Dialect for MySqlDialect {
     fn as_text(&self, column_sql: &str) -> String {
         format!("CONVERT({column_sql} USING utf8mb4)")
     }
+    fn as_text_readable(&self, column_sql: &str) -> String {
+        column_sql.to_string()
+    }
+    /// MySQL also treats backslash as an escape inside quotes (unless NO_BACKSLASH_ESCAPES).
+    fn readable_text(&self, value: &str) -> String {
+        format!("'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
+    }
+    fn insert_defaults(&self, table_sql: &str) -> String {
+        format!("INSERT INTO {table_sql} () VALUES ()")
+    }
     /// A hex literal converted to text: safe whatever the server's SQL mode is.
     fn inline_text(&self, value: &str) -> Option<String> {
         let hex: String = value.bytes().map(|b| format!("{b:02X}")).collect();

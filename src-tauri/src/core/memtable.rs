@@ -1,6 +1,6 @@
 //! Rows held in memory (query results), with the same sort, filter and paging as tables.
 
-use super::{value::to_text, Cell, Page, PageRequest, Row};
+use super::{query::is_number, value::to_text, Cell, ColumnFilter, FilterOp, Page, PageRequest, Row};
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -65,6 +65,46 @@ fn natural(a: &str, b: &str) -> Ordering {
     }
 }
 
+/// The same column filters as tables, for rows in memory. Text matching ignores case.
+pub fn matches(cell: &Cell, f: &ColumnFilter) -> bool {
+    let null = cell.is_null();
+    let text = to_text(cell);
+    let (t, v) = (text.to_lowercase(), f.value.to_lowercase());
+    if !f.op.no_value() && f.value.is_empty() && !matches!(f.op, FilterOp::Equals | FilterOp::NotEquals) {
+        return true; // nothing typed yet
+    }
+    let cmp = |val: &str| -> Option<Ordering> {
+        if null {
+            return None;
+        }
+        if is_number(&text) && is_number(val) {
+            text.trim().parse::<f64>().ok()?.partial_cmp(&val.trim().parse::<f64>().ok()?)
+        } else {
+            Some(t.as_str().cmp(val.to_lowercase().as_str()))
+        }
+    };
+    match f.op {
+        FilterOp::Contains => !null && t.contains(&v),
+        FilterOp::NotContains => null || !t.contains(&v),
+        FilterOp::StartsWith => !null && t.starts_with(&v),
+        FilterOp::EndsWith => !null && t.ends_with(&v),
+        FilterOp::Equals => cmp(&f.value) == Some(Ordering::Equal),
+        FilterOp::NotEquals => cmp(&f.value) != Some(Ordering::Equal),
+        FilterOp::Gt => cmp(&f.value) == Some(Ordering::Greater),
+        FilterOp::Gte => matches!(cmp(&f.value), Some(Ordering::Greater | Ordering::Equal)),
+        FilterOp::Lt => cmp(&f.value) == Some(Ordering::Less),
+        FilterOp::Lte => matches!(cmp(&f.value), Some(Ordering::Less | Ordering::Equal)),
+        FilterOp::Between => {
+            f.value2.is_empty()
+                || (matches!(cmp(&f.value), Some(Ordering::Greater | Ordering::Equal)) && matches!(cmp(&f.value2), Some(Ordering::Less | Ordering::Equal)))
+        }
+        FilterOp::Empty => null || text.is_empty(),
+        FilterOp::NotEmpty => !null && !text.is_empty(),
+        FilterOp::IsNull => null,
+        FilterOp::NotNull => !null,
+    }
+}
+
 impl MemTable {
     pub fn new(columns: Vec<String>, rows: Vec<Row>) -> Self {
         let view = (0..rows.len()).collect();
@@ -73,11 +113,14 @@ impl MemTable {
 
     /// Indexes of rows matching the filter, in sorted order. Cached until the request changes.
     fn view(&mut self, req: &PageRequest) -> &[usize] {
-        let key = (req.sort.clone(), req.desc, req.filter.trim().to_lowercase());
+        let key = (req.sort.clone(), req.desc, req.filter_key().to_lowercase());
         if self.cache_key.as_ref() != Some(&key) {
-            let f = &key.2;
+            let f = req.filter.trim().to_lowercase();
+            let filters: Vec<(usize, &ColumnFilter)> =
+                req.column_filters.iter().filter_map(|cf| self.columns.iter().position(|c| *c == cf.column).map(|i| (i, cf))).collect();
             let mut v: Vec<usize> = (0..self.rows.len())
-                .filter(|&i| f.is_empty() || self.rows[i].iter().any(|c| to_text(c).to_lowercase().contains(f)))
+                .filter(|&i| f.is_empty() || self.rows[i].iter().any(|c| to_text(c).to_lowercase().contains(&f)))
+                .filter(|&i| filters.iter().all(|(k, cf)| matches(&self.rows[i][*k], cf)))
                 .collect();
             if let Some(k) = key.0.as_ref().and_then(|s| self.columns.iter().position(|c| c == s)) {
                 v.sort_by(|&a, &b| {
@@ -124,5 +167,11 @@ mod tests {
         assert_eq!(p.rows.iter().map(|r| r[0].clone()).collect::<Vec<_>>(), vec![int(3), int(1), int(2)]);
         let p = m.page(&PageRequest { limit: 10, filter: "A1".into(), ..Default::default() });
         assert_eq!(p.total, 1);
+        let gt = |v: &str| ColumnFilter { column: "id".into(), op: FilterOp::Gt, value: v.into(), value2: String::new() };
+        let p = m.page(&PageRequest { limit: 10, column_filters: vec![gt("1")], ..Default::default() });
+        assert_eq!(p.total, 2);
+        let null = ColumnFilter { column: "name".into(), op: FilterOp::IsNull, ..Default::default() };
+        let p = m.page(&PageRequest { limit: 10, column_filters: vec![gt("1"), null], ..Default::default() });
+        assert_eq!(p.rows, vec![vec![int(3), Value::Null]]);
     }
 }

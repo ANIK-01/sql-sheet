@@ -22,6 +22,13 @@ impl Dialect for PgDialect {
         let hex: String = value.bytes().map(|b| format!("{b:02x}")).collect();
         Some(format!("convert_from(decode('{hex}', 'hex'), 'UTF8')"))
     }
+    /// The safe literal is a text expression, which Postgres won't put in a number, date or
+    /// boolean column without a cast.
+    fn typed(&self, literal: String, type_name: &str) -> String {
+        let t = type_name.trim();
+        let text_like = t.is_empty() || t == "text" || t.starts_with("character") || t.starts_with("varchar") || t == "name";
+        if text_like { literal } else { format!("CAST({literal} AS {t})") }
+    }
     fn like(&self) -> &'static str {
         "ILIKE"
     }

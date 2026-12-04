@@ -35,6 +35,9 @@ pub fn run() {
             let temp_root = app.path().app_cache_dir()?.join("temp");
             files::temp::clean_leftovers(&temp_root); // copies left by a crash
             app.manage(App { sessions: Default::default(), store: store::Store::open(&data), temp_root });
+            if let Some(win) = app.get_webview_window("main") {
+                fit_to_screen(&win); // hidden in tauri.conf.json until sized, so it doesn't jump
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -52,6 +55,10 @@ pub fn run() {
             commands::browse::list_tables,
             commands::browse::get_page,
             commands::browse::copy_page,
+            commands::browse::view_sql,
+            commands::edit::table_columns,
+            commands::edit::insert_sql,
+            commands::edit::insert_row,
             commands::query::run_query,
             commands::export::export_view,
             commands::export::export_database,
@@ -68,4 +75,30 @@ pub fn run() {
                 tauri::async_runtime::block_on(services::connect::close_all(&app));
             }
         });
+}
+
+/// Opens at 1280×800 when it fits, otherwise smaller, so the bottom never sits under the
+/// taskbar on small or scaled screens. Centered in the space the taskbar leaves free.
+fn fit_to_screen(win: &tauri::WebviewWindow) {
+    let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) else {
+        let _ = win.show();
+        return;
+    };
+    let area = monitor.work_area(); // the screen minus the taskbar, in physical pixels
+    let scale = monitor.scale_factor();
+    let (free_w, free_h) = (area.size.width as f64 / scale, area.size.height as f64 / scale);
+    let width = 1280f64.min(free_w * 0.94);
+    let height = 800f64.min(free_h * 0.92 - 32.0); // room for the title bar
+    let _ = win.set_size(tauri::LogicalSize::new(width, height));
+    // center the whole window, title bar included; its real size is only known once shown,
+    // so fall back to the inner size plus a typical title bar
+    let (w, h) = ((width * scale) as i32, ((height + 32.0) * scale) as i32);
+    let (w, h) = match win.outer_size() {
+        Ok(o) if o.width as i32 >= w && o.height as i32 >= h - (32.0 * scale) as i32 => (o.width as i32, o.height as i32),
+        _ => (w, h),
+    };
+    let x = area.position.x + (area.size.width as i32 - w).max(0) / 2;
+    let y = area.position.y + (area.size.height as i32 - h).max(0) / 2;
+    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+    let _ = win.show();
 }

@@ -9,6 +9,8 @@ A lightweight desktop SQL viewer that shows every table as a spreadsheet and exp
 - **Offline files:** SQLite 3 (`.db`, `.sqlite`, `.sqlite3`, `.db3`) read straight from disk, any size.
 - **`.sql` dumps, CSV and XLSX:** open without a database. Multi-GB files stream into a temporary copy with a progress bar and Cancel.
 - **Sheet view:** sort, filter, paging, resizable columns, database overview, row and column highlight; sidebar search for servers, databases and files, and a table filter in each opened database.
+- **Column filters:** a filter icon on every column (contains, equals, >, <, between, empty, NULL …), shown as chips; **Copy SQL** copies the SELECT for what you see.
+- **Add row:** a form with one field per column (NULL, default and auto-increment handled) and a live, copyable INSERT preview.
 - **SQL editor**, plus **export** of a table, a query result or a whole database (one workbook, or a folder of CSV files).
 - **Light / Dark / System** theme.
 
@@ -80,7 +82,8 @@ Updates are signed, and the app installs only updates signed with your key.
 
 1. Make the key pair (keep the password):
    ```bash
-   npm run tauri signer generate -- -w ~/.tauri/sql-sheet.key
+   npx tauri signer generate -w ~/.tauri/sql-sheet.key                      # macOS / Linux
+   npx tauri signer generate -w "$env:USERPROFILE\.tauri\sql-sheet.key"    # Windows PowerShell
    ```
 2. Copy the **public key** (`~/.tauri/sql-sheet.key.pub`) into `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`, and commit it.
 3. In GitHub → **Settings → Secrets and variables → Actions**, add `TAURI_SIGNING_PRIVATE_KEY` (the content of `~/.tauri/sql-sheet.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
@@ -113,6 +116,7 @@ src/                         React front end (TypeScript)
 │  ├─ connections/           connection dialog (fields from the driver catalog), SSL, SSH
 │  ├─ explorer/              sidebar tree, search, per-database table filter
 │  ├─ updates/               update check, Update now bar
+│  ├─ edit/                  Add row form
 │  ├─ grid/                  virtualized sheet, filter, paging, cell viewer
 │  ├─ query/                 SQL editor
 │  ├─ tabs/                  tables, results and database overviews as tabs

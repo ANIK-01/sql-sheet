@@ -16,8 +16,10 @@ export function numericColumns(p: Page): boolean[] {
 /** Starting width of each column from its header, type and sampled values. */
 export function autoWidths(p: Page): number[] {
   return p.columns.map((c, i) => {
-    let chars = Math.max(c.length + 2, (p.types[i] ?? '').length);
+    let chars = 0;
     for (const r of p.rows.slice(0, 100)) chars = Math.max(chars, Math.min(48, cellText(r[i]).length));
-    return Math.round(Math.min(380, Math.max(64, chars * 7.4 + 22)));
+    // the header also holds the filter and sort buttons (about 50px)
+    const header = Math.max(c.length * 7.8, (p.types[i] ?? '').length * 6.2) + 62;
+    return Math.round(Math.min(380, Math.max(64, chars * 7.4 + 22, Math.min(300, header))));
   });
 }

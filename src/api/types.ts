@@ -80,12 +80,48 @@ export interface TableInfo {
   kind: 'table' | 'view';
 }
 
+export type FilterOp =
+  | 'contains' | 'notContains' | 'startsWith' | 'endsWith'
+  | 'equals' | 'notEquals' | 'gt' | 'gte' | 'lt' | 'lte' | 'between'
+  | 'empty' | 'notEmpty' | 'isNull' | 'notNull';
+
+/** A filter on one column, set from the filter icon in its header. */
+export interface ColumnFilter {
+  column: string;
+  op: FilterOp;
+  value: string;
+  /** Upper bound for 'between'. */
+  value2: string;
+}
+
 export interface PageRequest {
   offset: number;
   limit: number;
   sort: string | null;
   desc: boolean;
   filter: string;
+  columnFilters: ColumnFilter[];
+}
+
+/** A table column with what the Add row form needs. */
+export interface Column {
+  name: string;
+  typeName: string;
+  nullable: boolean;
+  default: string | null;
+  /** Filled in by the database (auto increment, identity, serial, generated). */
+  auto: boolean;
+}
+
+/** One column set in Add row. `value: null` means NULL; columns not sent take their default. */
+export interface CellValue {
+  column: string;
+  value: string | null;
+}
+
+export interface InsertResult {
+  affected: number;
+  note: string;
 }
 
 export interface Page {

@@ -4,6 +4,9 @@ import { fmt } from '../../shared/format';
 import { Icon } from '../../shared/Icon';
 import { useDebounced } from '../../shared/useDebounced';
 import { setView } from '../tabs/actions';
+import { copyViewSql } from './filters';
+import { canAddRow } from '../edit/actions';
+import { set } from '../../state/store';
 
 const SIZES = [50, 100, 250, 500, 1000];
 
@@ -24,7 +27,8 @@ export function GridBar({ tab }: { tab: Tab }) {
   const last = Math.max(0, Math.floor((total - 1) / limit) * limit);
   const go = (o: number) => setView(tab.id, { offset: Math.min(last, Math.max(0, o)) });
   const live = src?.info.kind === 'server';
-  const range = state?.loading ? (tab.view.filter ? 'Searching…' : 'Loading…') : state?.page ? `${fmt(total ? offset + 1 : 0)}–${fmt(offset + state.page.rows.length)} of ${fmt(total)}` : '';
+  const filtering = tab.view.filter || tab.view.columnFilters.length;
+  const range = state?.loading ? (filtering ? 'Searching…' : 'Loading…') : state?.page ? `${fmt(total ? offset + 1 : 0)}–${fmt(offset + state.page.rows.length)} of ${fmt(total)}` : '';
 
   return (
     <div className="gridbar">
@@ -38,6 +42,16 @@ export function GridBar({ tab }: { tab: Tab }) {
         <input id="row-filter" type="search" placeholder={tab.kind === 'db' ? 'Filter tables' : 'Filter rows'} value={filter} onChange={(e) => setFilter(e.target.value)} />
       </label>
       <span className="spacer" />
+      {canAddRow(tab) && (
+        <button onClick={() => set({ addRow: tab.id })} title="Add a row to this table" data-testid="add-row">
+          <Icon name="plus" />Add row
+        </button>
+      )}
+      {(tab.kind === 'table' || (tab.kind === 'query' && tab.resultId)) && (
+        <button onClick={() => copyViewSql(tab.id)} title="Copy the SELECT for what you see: filters and sort included" data-testid="copy-sql">
+          <Icon name="copy" />Copy SQL
+        </button>
+      )}
       <span className="range muted small" data-testid="range">{range}</span>
       <select value={limit} title="Rows per page" onChange={(e) => setView(tab.id, { limit: Number(e.target.value) })}>
         {SIZES.map((n) => <option key={n} value={n}>{n}</option>)}

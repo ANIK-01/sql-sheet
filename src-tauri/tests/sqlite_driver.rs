@@ -30,12 +30,12 @@ async fn browse_query_stream() {
 
     let t = TableRef { db: None, schema: None, name: "people".into() };
     let cols = d.columns(&t).await.unwrap();
-    let req = PageRequest { offset: 0, limit: 2, sort: Some("id".into()), desc: true, filter: "berlin".into() };
+    let req = PageRequest { offset: 0, limit: 2, sort: Some("id".into()), desc: true, filter: "berlin".into(), ..Default::default() };
     let s = query::select_page(d.dialect(), &t, &cols, &req);
     let rows = d.fetch(None, &s.sql, &s.params).await.unwrap();
     assert_eq!(rows.rows.iter().map(|r| r[0].clone()).collect::<Vec<_>>(), vec![value::int(12000), value::int(11997)]);
     assert_eq!(rows.rows[0][3], value::text("9007199254740993"));
-    let c = query::count(d.dialect(), &t, &cols, &req.filter);
+    let c = query::count(d.dialect(), &t, &cols, &req);
     assert_eq!(d.fetch(None, &c.sql, &c.params).await.unwrap().rows[0][0], value::int(4000));
 
     let deep = d.seek_page(&t, 11000, 3, 12000).await.unwrap().expect("rowid seek");

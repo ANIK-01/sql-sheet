@@ -14,10 +14,11 @@ export async function runQuery(tabId: string, sql: string) {
     const r = await api.query.run(t.sourceId, t.db, text);
     patchTab(tabId, {
       resultId: r.resultId,
+      ranSql: text,
       message: r.resultId ? '' : r.message,
       note: r.note,
       ms: r.ms,
-      view: { ...t.view, offset: 0, sort: null, desc: false, filter: '' },
+      view: { ...t.view, offset: 0, sort: null, desc: false, filter: '', columnFilters: [] },
     });
     if (r.truncated) toast(r.note);
     if (!r.resultId) {

@@ -27,6 +27,8 @@ const PATHS: Record<string, string> = {
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  filter: 'M4 5h16l-6.5 7.5V18l-3 2v-7.5z',
+  plus: 'M12 5v14M5 12h14',
 };
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
