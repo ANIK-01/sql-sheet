@@ -4,6 +4,8 @@
 //! `Dialect`), then add it to `catalog()` and `connect()` below. Nothing else changes.
 
 pub mod config;
+mod errors;
+pub mod mysql;
 pub mod sqlite;
 
 use crate::core::Driver;
@@ -28,7 +30,7 @@ pub struct DriverInfo {
 }
 
 pub fn catalog() -> Vec<DriverInfo> {
-    vec![sqlite::info()]
+    vec![mysql::info(), sqlite::info()]
 }
 
 pub fn info(id: &str) -> AppResult<DriverInfo> {
@@ -37,8 +39,9 @@ pub fn info(id: &str) -> AppResult<DriverInfo> {
 
 /// Opens a connection. `endpoint` is where to connect (the server, or a local SSH tunnel port).
 pub async fn connect(cfg: &ConnectConfig, endpoint: Option<Endpoint>) -> AppResult<Arc<dyn Driver>> {
-    let _ = &endpoint;
+    let server_at = |default_port| endpoint.clone().unwrap_or_else(|| cfg.endpoint(default_port));
     match cfg.driver.as_str() {
+        "mysql" => Ok(Arc::new(mysql::MySqlDriver::connect(cfg, server_at(3306)).await?)),
         "sqlite" => Ok(Arc::new(sqlite::SqliteDriver::open(&cfg.file, false, false).await?)),
         other => Err(AppError::msg(format!("Unknown database type: {other}"))),
     }

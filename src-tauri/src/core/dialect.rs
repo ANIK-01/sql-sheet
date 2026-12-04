@@ -22,6 +22,12 @@ pub trait Dialect: Send + Sync {
         "?".into()
     }
 
+    /// Some databases are read through a protocol without bound parameters (MySQL text
+    /// protocol). They return a safe inline literal for the value instead of a placeholder.
+    fn inline_text(&self, _value: &str) -> Option<String> {
+        None
+    }
+
     /// A column expression converted to text, so any column can be searched.
     fn as_text(&self, column_sql: &str) -> String;
 

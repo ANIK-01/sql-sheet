@@ -28,13 +28,20 @@ pub fn filter_clause(d: &dyn Dialect, columns: &[Column], filter: &str) -> State
         return Statement { sql: String::new(), params: vec![] };
     }
     let pattern = like_pattern(filter);
+    let inline = d.inline_text(&pattern);
     let mut params = Vec::with_capacity(columns.len());
     let parts: Vec<String> = columns
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            params.push(Param::Text(pattern.clone()));
-            format!("{} {} {}{}", d.as_text(&d.quote(&c.name)), d.like(), d.param(i + 1), d.like_escape())
+            let value = match &inline {
+                Some(lit) => lit.clone(),
+                None => {
+                    params.push(Param::Text(pattern.clone()));
+                    d.param(i + 1)
+                }
+            };
+            format!("{} {} {}{}", d.as_text(&d.quote(&c.name)), d.like(), value, d.like_escape())
         })
         .collect();
     Statement { sql: format!(" WHERE {}", parts.join(" OR ")), params }

@@ -126,7 +126,7 @@ impl SqliteDriver {
 
 fn read_rows(c: &Connection, sql: &str, params: &[Param]) -> AppResult<Rows> {
     let mut st = c.prepare(sql)?;
-    let columns: Vec<String> = st.column_names().map(|s| s.to_string()).collect();
+    let columns: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
     let n = columns.len();
     let mut out = Vec::new();
     let mut rows = st.query(convert::params(params).as_slice())?;
@@ -244,7 +244,7 @@ impl Driver for SqliteDriver {
         let job = tokio::task::spawn_blocking(move || -> AppResult<()> {
             let c = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
             let mut st = c.prepare(&sql)?;
-            let columns: Vec<String> = st.column_names().map(|s| s.to_string()).collect();
+            let columns: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
             let n = columns.len();
             let _ = col_tx.send(columns);
             let mut rows = st.query(convert::params(&params).as_slice())?;
@@ -284,7 +284,7 @@ impl Driver for SqliteDriver {
                     Err(e) => return Err(e.into()),
                 };
                 if st.column_count() > 0 {
-                    let columns: Vec<String> = st.column_names().map(|s| s.to_string()).collect();
+                    let columns: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
                     let n = columns.len();
                     let mut rows = st.query([])?;
                     let (mut out, mut truncated) = (Vec::new(), false);
