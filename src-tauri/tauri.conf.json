@@ -26,7 +26,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi", "dmg", "appimage", "deb"],
+    "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "SQL viewer with a spreadsheet grid",
     "longDescription": "View MySQL, PostgreSQL and SQLite databases, .sql dumps, CSV and XLSX files as a spreadsheet, and export to CSV or XLSX.",
@@ -38,7 +38,9 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": {
+        "installMode": "currentUser"
+      }
     }
   }
 }
