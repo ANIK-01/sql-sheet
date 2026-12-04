@@ -147,9 +147,19 @@ input[type="checkbox"], input[type="radio"] { height: auto; }
 .grid thead th { position: sticky; top: 0; background: var(--head); z-index: 2; text-align: left; font-weight: 600; cursor: pointer; user-select: none; vertical-align: middle; border-bottom-color: var(--line2); height: 38px; line-height: 1.2; }
 .grid thead th:hover { background: var(--head-hover); }
 .grid th .ty { display: block; font-weight: 400; font-size: 11px; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; }
-.grid th .ar { color: var(--accent); margin-left: 4px; }
+.grid thead th { padding-right: 28px; }
+.grid th .hd { display: block; overflow: hidden; text-overflow: ellipsis; }
+.grid th .sortbtn {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; padding: 0; justify-content: center; border: 0; border-radius: 4px;
+  background: none; color: var(--ink3); font-size: 11px; opacity: 0;
+}
+.grid th:hover .sortbtn, .grid th .sortbtn:focus-visible { opacity: 1; }
+.grid th .sortbtn.on { opacity: 1; color: var(--accent); }
+.grid th .sortbtn:hover { background: var(--band-head); color: var(--accent-ink); }
+.grid td.rn { cursor: pointer; }
 .grid th .grip { position: absolute; right: -3px; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 3; }
-.grid .rn { position: sticky; left: 0; background: var(--head); color: var(--ink3); text-align: right; z-index: 1; font-weight: 400; cursor: default; }
+.grid .rn { position: sticky; left: 0; background: var(--head); color: var(--ink3); text-align: right; z-index: 1; font-weight: 400; cursor: default; padding-right: 8px; }
 .grid thead .rn { z-index: 3; }
 .grid td.num { text-align: right; }
 .grid td.nul { color: var(--null); font-style: italic; }

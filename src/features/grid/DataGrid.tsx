@@ -23,8 +23,9 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const wrap = useRef<HTMLDivElement>(null);
   const page = state?.page ?? null;
   const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
-  // double-click crosshair: one row (on this page) and one column (by name, kept across pages)
-  const [cross, setCross] = useState<{ r: number | null; col: string } | null>(null);
+  // highlighted row (click a cell or a row number) and column (click a header), kept while scrolling
+  const [hiRow, setHiRow] = useState<number | null>(null);
+  const [hiCol, setHiCol] = useState<string | null>(null);
   const numeric = useMemo(() => state?.numeric ?? (page ? numericColumns(page) : []), [page, state?.numeric]);
   const auto = useMemo(() => (page ? autoWidths(page) : []), [page]);
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
@@ -34,7 +35,8 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
 
   useEffect(() => {
     setSel(null);
-    setCross((x) => (x && page?.columns.includes(x.col) ? { r: null, col: x.col } : null)); // new page: keep the column
+    setHiRow(null);
+    setHiCol((c) => (c && page?.columns.includes(c) ? c : null)); // new page: keep the column
   }, [page]);
   useEffect(() => {
     wrap.current?.scrollTo({ top: 0 });
@@ -44,8 +46,10 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     const onKey = (e: KeyboardEvent) => {
       if (!page || document.querySelector('.overlay')) return;
       if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-      if (e.key === 'Escape' && cross) {
-        setCross(null);
+      if (e.key === 'Escape' && (hiRow !== null || hiCol !== null || sel)) {
+        setHiRow(null);
+        setHiCol(null);
+        setSel(null);
         return;
       }
       if (!sel) return;
@@ -60,7 +64,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, page, cross, tab]);
+  }, [sel, page, hiRow, hiCol, tab]);
 
   const sortBy = (col: string) => {
     if (tab.view.sort !== col) setView(tab.id, { sort: col, desc: false });
@@ -102,15 +106,27 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
         </colgroup>
         <thead>
           <tr>
-            <th className="rn" title="Double-click a cell to highlight its row and column (Esc clears). Enter shows the full value.">#</th>
-            {page.columns.map((c, i) => (
-              <th key={i} title={`Sort by ${c}`} onClick={() => sortBy(c)} data-col={c} className={cross?.col === c ? 'xc' : undefined}>
-                {c}
-                {tab.view.sort === c && <span className="ar">{tab.view.desc ? '▼' : '▲'}</span>}
-                {page.types[i] && <span className="ty">{page.types[i]}</span>}
-                <span className="grip" onMouseDown={(e) => startResize(e, c, widths[i])} onClick={(e) => e.stopPropagation()} />
-              </th>
-            ))}
+            <th className="rn" title="Click a column header or a row number to highlight it. Double-click a cell to see its full value. Esc clears.">#</th>
+            {page.columns.map((c, i) => {
+              const sorted = tab.view.sort === c;
+              return (
+                <th key={i} title={`Highlight column ${c}`} onClick={() => setHiCol((x) => (x === c ? null : c))} data-col={c} className={hiCol === c ? 'xc' : undefined}>
+                  <span className="hd">{c}</span>
+                  {page.types[i] && <span className="ty">{page.types[i]}</span>}
+                  <button
+                    className={`sortbtn${sorted ? ' on' : ''}`}
+                    title={!sorted ? `Sort by ${c} (A→Z)` : tab.view.desc ? 'Clear sort' : 'Sort Z→A'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sortBy(c);
+                    }}
+                  >
+                    {sorted ? (tab.view.desc ? '▼' : '▲') : '⇅'}
+                  </button>
+                  <span className="grip" onMouseDown={(e) => startResize(e, c, widths[i])} onClick={(e) => e.stopPropagation()} />
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -118,10 +134,12 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
           {items.map((it) => {
             const r = it.index;
             const row = page.rows[r];
-            const inRow = cross?.r === r;
+            const inRow = hiRow === r;
             return (
               <tr key={r} style={{ height: ROW }}>
-                <td className={inRow ? 'rn xr' : 'rn'}>{(tab.view.offset + r + 1).toLocaleString()}</td>
+                <td className={inRow ? 'rn xr' : 'rn'} title="Highlight this row" onClick={() => setHiRow((x) => (x === r ? null : r))}>
+                  {(tab.view.offset + r + 1).toLocaleString()}
+                </td>
                 {row.map((val, c) => {
                   const isNull = val === null;
                   const text = isNull ? 'NULL' : cellText(val);
@@ -131,7 +149,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                     sel?.r === r && sel?.c === c ? 'sel' : '',
                     isOverview && c === 0 ? 'link' : '',
                     inRow ? 'xr' : '',
-                    cross?.col === page.columns[c] ? 'xc' : '',
+                    hiCol === page.columns[c] ? 'xc' : '',
                   ].filter(Boolean).join(' ');
                   return (
                     <td
@@ -141,11 +159,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                         setSel({ r, c });
                         if (isOverview && c === 0 && state?.refs?.[r]) openTable(tab.sourceId, state.refs[r], String(val));
                       }}
-                      onDoubleClick={() => {
-                        const col = page.columns[c];
-                        setCross((x) => (x?.r === r && x.col === col ? null : { r, col }));
-                        window.getSelection()?.removeAllRanges();
-                      }}
+                      onDoubleClick={() => !isOverview && showCell(tab, page, r, c)}
                     >
                       {isOverview && c === 2 && typeof val === 'number' ? val.toLocaleString() : shown.replace(/\r?\n/g, ' ↵ ')}
                     </td>
