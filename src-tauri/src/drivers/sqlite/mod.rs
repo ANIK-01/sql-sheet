@@ -60,6 +60,8 @@ pub struct SqliteDriver {
     contiguous: Mutex<HashMap<String, bool>>,
     /// Set once data is changed, so import-time counts are no longer trusted.
     changed: std::sync::atomic::AtomicBool,
+    /// One clone per export still reading the file (Windows can't delete open files).
+    readers: Arc<()>,
 }
 
 impl SqliteDriver {
@@ -96,6 +98,7 @@ impl SqliteDriver {
             size,
             contiguous: Mutex::new(HashMap::new()),
             changed: Default::default(),
+            readers: Arc::new(()),
         })
     }
 
@@ -241,7 +244,9 @@ impl Driver for SqliteDriver {
     async fn stream(&self, _db: Option<&str>, sql: &str, params: &[Param], tx: RowSender) -> AppResult<Vec<String>> {
         let (path, sql, params) = (self.path.clone(), sql.to_string(), params.to_vec());
         let (col_tx, col_rx) = tokio::sync::oneshot::channel();
+        let reading = self.readers.clone();
         let job = tokio::task::spawn_blocking(move || -> AppResult<()> {
+            let _reading = reading;
             let c = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
             let mut st = c.prepare(&sql)?;
             let columns: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
@@ -364,6 +369,13 @@ impl Driver for SqliteDriver {
     async fn close(&self) {
         if let Ok(mut g) = self.conn.lock() {
             g.take(); // closes the connection
+        }
+        // let exports still reading the file finish (up to 3 s), so it can be deleted
+        for _ in 0..30 {
+            if Arc::strong_count(&self.readers) == 1 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
         if self.temp {
             for ext in ["", "-wal", "-shm", "-journal"] {
