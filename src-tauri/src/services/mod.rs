@@ -1,0 +1,57 @@
+//! What the app does, independent of the UI. Commands call these; tests can too.
+//!
+//! - `connect`: open servers (with SSH tunnel) and files (with import progress)
+//! - `browse`:  databases, tables, pages with sort / filter / count
+//! - `query`:   the SQL editor
+//! - `export`:  CSV / XLSX of a table, a query result or a whole database
+
+pub mod browse;
+pub mod connect;
+pub mod export;
+pub mod query;
+
+use crate::core::{PageRequest, TableRef};
+use crate::session::Sessions;
+use crate::store::Store;
+use serde::Deserialize;
+use std::path::PathBuf;
+
+/// Shared app state.
+pub struct App {
+    pub sessions: Sessions,
+    pub store: Store,
+    /// Default folder for temporary copies of big files.
+    pub temp_root: PathBuf,
+}
+
+impl App {
+    pub fn temp_root(&self) -> PathBuf {
+        let custom = self.store.settings().temp_dir;
+        if custom.trim().is_empty() { self.temp_root.clone() } else { PathBuf::from(custom.trim()) }
+    }
+}
+
+/// What the grid shows: a table of an open source, or a query result. Paging and export
+/// work the same for both.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Target {
+    #[serde(rename_all = "camelCase")]
+    Table { source_id: String, table: TableRef },
+    #[serde(rename_all = "camelCase")]
+    Result { result_id: String },
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct View {
+    pub sort: Option<String>,
+    pub desc: bool,
+    pub filter: String,
+}
+
+impl View {
+    pub fn request(&self) -> PageRequest {
+        PageRequest { offset: 0, limit: 0, sort: self.sort.clone(), desc: self.desc, filter: self.filter.clone() }
+    }
+}

@@ -1,0 +1,11 @@
+//! The functions the React UI can call. Each one is a thin wrapper around a service, so
+//! the logic stays testable without the UI. Names match `src/api/` on the front end.
+
+pub mod browse;
+pub mod connections;
+pub mod export;
+pub mod files;
+pub mod query;
+pub mod settings;
+
+pub type State<'a> = tauri::State<'a, crate::services::App>;

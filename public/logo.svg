@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>SQL Sheet</title>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#0b2a5b"/>
+  <rect x="224" y="288" width="576" height="112" rx="56" fill="#9cc0ff"/>
+  <rect x="224" y="456" width="576" height="112" rx="56" fill="#4c8dff"/>
+  <rect x="224" y="624" width="576" height="112" rx="56" fill="#1f6feb"/>
+  <path d="M624 624H744a56 56 0 0 1 0 112H624z" fill="#3ddc84"/>
+  <rect x="400" y="268" width="32" height="488" fill="#0b2a5b"/>
+  <rect x="592" y="268" width="32" height="488" fill="#0b2a5b"/>
+</svg>

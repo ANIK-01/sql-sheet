@@ -1,79 +1,39 @@
 {
   "name": "sql-sheet",
-  "version": "1.0.0",
   "private": true,
-  "description": "Desktop SQL viewer with a spreadsheet grid. Connects to MySQL/MariaDB and PostgreSQL (XAMPP, Laragon, any server), opens SQLite, .sql dumps, CSV and XLSX offline, and exports to CSV or XLSX.",
-  "homepage": "https://github.com/ANIK-01/sql-sheet",
-  "author": {
-    "name": "ANIK-01",
-    "email": "ANIK-01@users.noreply.github.com"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/ANIK-01/sql-sheet.git"
-  },
-  "main": "src/main/main.js",
+  "version": "2.0.0",
+  "description": "Lightweight desktop SQL viewer with a spreadsheet grid: MySQL, PostgreSQL (local, remote, SSH tunnel), SQLite, .sql dumps, CSV and XLSX, with CSV/XLSX export.",
+  "type": "module",
   "license": "MIT",
+  "author": "ANIK-01 <anikmd445@gmail.com>",
+  "homepage": "https://github.com/ANIK-01/sql-sheet",
   "scripts": {
-    "start": "electron .",
-    "test": "node --test test/*.test.js",
-    "build": "electron-builder",
-    "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac",
-    "build:linux": "electron-builder --linux"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
+    "app": "tauri dev",
+    "app:build": "tauri build",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
-    "exceljs": "^4.4.0",
-    "mysql2": "^3.26.1",
-    "pg": "^8.23.1"
+    "@tanstack/react-virtual": "^3.14.32",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "electron": "^45.6.0",
-    "electron-builder": "^26.18.0"
-  },
-  "build": {
-    "appId": "com.sqlsheet.app",
-    "productName": "SQL Sheet",
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "icon": "build/icon.ico"
-    },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.developer-tools",
-      "icon": "build/icon.png"
-    },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Development",
-      "icon": "build/icon.png",
-      "maintainer": "ANIK-01 <ANIK-01@users.noreply.github.com>",
-      "synopsis": "SQL viewer with a spreadsheet grid and CSV/XLSX export"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    },
-    "directories": {
-      "buildResources": "build",
-      "output": "dist"
-    },
-    "npmRebuild": false,
-    "asarUnpack": [
-      "node_modules/better-sqlite3/prebuilds/**"
-    ]
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
   }
 }
