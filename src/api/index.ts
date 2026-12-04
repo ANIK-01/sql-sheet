@@ -7,6 +7,8 @@ import type {
 } from './types';
 
 export * from './types';
+export { updates } from './updates';
+export type { Update } from './updates';
 
 export const api = {
   drivers: () => call<DriverInfo[]>('driver_catalog'),

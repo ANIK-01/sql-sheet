@@ -11,6 +11,8 @@ import { openPaths } from '../features/files/actions';
 import { CellDialog } from '../features/grid/CellDialog';
 import { loadSettings } from '../features/settings/theme';
 import { TabsBar } from '../features/tabs/TabsBar';
+import { UpdateBar } from '../features/updates/UpdateBar';
+import { scheduleUpdateCheck } from '../features/updates/actions';
 import { StatusBar } from './StatusBar';
 import { Toolbar } from './Toolbar';
 import { Welcome } from './Welcome';
@@ -33,8 +35,10 @@ export function App() {
       document.body.classList.toggle('dragging', t === 'enter' || t === 'over');
       if (t === 'drop') openPaths(e.payload.paths);
     });
+    const stopCheck = scheduleUpdateCheck();
     return () => {
       off.then((f) => f());
+      stopCheck();
     };
   }, []);
 
@@ -54,6 +58,7 @@ export function App() {
   return (
     <>
       <Toolbar />
+      <UpdateBar />
       <div className="body">
         <Sidebar width={sidebar} />
         <div className="resizer" onMouseDown={startResize} />

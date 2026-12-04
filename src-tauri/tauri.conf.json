@@ -42,5 +42,16 @@
         "installMode": "currentUser"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PASTE_YOUR_PUBLIC_KEY_HERE",
+      "endpoints": [
+        "https://github.com/ANIK-01/sql-sheet/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

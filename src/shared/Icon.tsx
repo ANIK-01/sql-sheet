@@ -26,6 +26,7 @@ const PATHS: Record<string, string> = {
   theme: 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 4v16',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 };
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {

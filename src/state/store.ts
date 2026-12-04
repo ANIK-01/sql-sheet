@@ -65,6 +65,17 @@ export interface ImportJob {
   progress: Progress | null;
 }
 
+/** A newer release found by the updater, and how far installing it has got. */
+export interface UpdateState {
+  version: string;
+  current: string;
+  notes: string;
+  phase: 'available' | 'downloading' | 'installing' | 'failed';
+  done: number;
+  total: number | null;
+  error?: string;
+}
+
 export interface ConnDialogState {
   editing?: SavedConnection;
   driver?: string;
@@ -89,6 +100,7 @@ interface AppState {
   /** Table filter of each opened database, by "sourceId|db". */
   tableFilters: Record<string, string>;
   connDialog: ConnDialogState | null;
+  update: UpdateState | null;
   cell: { title: string; text: string; meta: string } | null;
 }
 
@@ -108,6 +120,7 @@ export const useApp = create<AppState>(() => ({
   sidebarSearch: '',
   tableFilters: {},
   connDialog: null,
+  update: null,
   cell: null,
 }));
 

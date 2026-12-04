@@ -27,6 +27,9 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init()) // open the release page in the browser
+        .plugin(tauri_plugin_process::init()) // restart after an update
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             let temp_root = app.path().app_cache_dir()?.join("temp");

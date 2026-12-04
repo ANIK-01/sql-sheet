@@ -35,7 +35,9 @@ Download the installer from [Releases](https://github.com/ANIK-01/sql-sheet/rele
 - **Windows:** `SQL Sheet_x.y.z_x64-setup.exe` (or `.msi`)
 - **macOS:** `.dmg` · **Linux:** `.AppImage` or `.deb`
 
-The app isn't code-signed yet. On Windows, click **More info → Run anyway**. On macOS, right-click the app and choose **Open**.
+The app isn't code-signed yet. On Windows, click **More info → Run anyway**. On macOS, if it says the app is damaged, run `xattr -cr "/Applications/SQL Sheet.app"` once.
+
+**Updates:** SQL Sheet checks for a new version each time it starts and shows **Update now** when one is out. Click the version number at the bottom right to check by hand.
 
 ## Develop
 
@@ -70,6 +72,22 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
+Write the changes under **What's new** in the draft, then click **Publish**. Once it is published, installed copies show **Update now**.
+
+### In-app updates (one-time setup)
+
+Updates are signed, and the app installs only updates signed with your key.
+
+1. Make the key pair (keep the password):
+   ```bash
+   npm run tauri signer generate -- -w ~/.tauri/sql-sheet.key
+   ```
+2. Copy the **public key** (`~/.tauri/sql-sheet.key.pub`) into `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`, and commit it.
+3. In GitHub → **Settings → Secrets and variables → Actions**, add `TAURI_SIGNING_PRIVATE_KEY` (the content of `~/.tauri/sql-sheet.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Back up the private key and password. Without them, installed copies can never be updated again.
+
+Before each release, raise `version` in `src-tauri/tauri.conf.json` and `package.json`, then push the tag. The release workflow signs the installers and uploads `latest.json`, which the app reads from the latest published release. Local `npm run app:build` doesn't need the key.
+
 ### Test
 
 ```bash
@@ -94,6 +112,7 @@ src/                         React front end (TypeScript)
 ├─ features/                 one folder per feature, each with its components and actions.ts
 │  ├─ connections/           connection dialog (fields from the driver catalog), SSL, SSH
 │  ├─ explorer/              sidebar tree, search, per-database table filter
+│  ├─ updates/               update check, Update now bar
 │  ├─ grid/                  virtualized sheet, filter, paging, cell viewer
 │  ├─ query/                 SQL editor
 │  ├─ tabs/                  tables, results and database overviews as tabs
