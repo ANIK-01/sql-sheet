@@ -1,6 +1,12 @@
+# front end
 node_modules/
 dist/
-out/
 *.log
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# OS
 .DS_Store
 Thumbs.db
