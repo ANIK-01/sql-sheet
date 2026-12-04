@@ -1,0 +1,86 @@
+use serde::{Deserialize, Serialize};
+
+/// One grid cell: null, number, text or boolean. JSON keeps it simple for the UI.
+pub type Cell = serde_json::Value;
+pub type Row = Vec<Cell>;
+
+/// Points at one table. `db` is the MySQL database / Postgres database; `schema` is the Postgres schema.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub struct TableRef {
+    pub db: Option<String>,
+    pub schema: Option<String>,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TableKind {
+    Table,
+    View,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableInfo {
+    /// What the sidebar shows (e.g. "sales.deals" for a non-public Postgres schema).
+    pub label: String,
+    pub table: TableRef,
+    pub rows: Option<u64>,
+    /// True when `rows` is the server's estimate rather than an exact count.
+    pub approx: bool,
+    pub kind: TableKind,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Column {
+    pub name: String,
+    pub type_name: String,
+}
+
+/// What the grid asks for: one page, optionally sorted and filtered.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageRequest {
+    pub offset: u64,
+    pub limit: u64,
+    pub sort: Option<String>,
+    pub desc: bool,
+    pub filter: String,
+}
+
+impl PageRequest {
+    pub fn has_filter(&self) -> bool {
+        !self.filter.trim().is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub columns: Vec<String>,
+    pub types: Vec<String>,
+    pub rows: Vec<Row>,
+    pub total: u64,
+}
+
+/// Rows read by a statement.
+#[derive(Debug, Clone, Default)]
+pub struct Rows {
+    pub columns: Vec<String>,
+    pub rows: Vec<Row>,
+}
+
+/// What running a user's SQL produced.
+#[derive(Debug, Clone)]
+pub enum QueryOutcome {
+    Rows { columns: Vec<String>, rows: Vec<Row>, truncated: bool },
+    Changed { affected: u64, message: String },
+}
+
+/// A bound value for a statement.
+#[derive(Debug, Clone)]
+pub enum Param {
+    Text(String),
+}

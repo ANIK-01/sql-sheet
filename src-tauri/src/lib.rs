@@ -1,5 +1,8 @@
 //! SQL Sheet back end. This file only wires the app together; logic lives in the modules.
 
+pub mod core;
+pub mod error;
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
