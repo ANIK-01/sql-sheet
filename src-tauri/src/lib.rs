@@ -6,6 +6,7 @@ pub mod error;
 pub mod export;
 pub mod files;
 pub mod net;
+pub mod store;
 
 pub fn run() {
     tauri::Builder::default()
