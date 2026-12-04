@@ -32,11 +32,57 @@ pub struct TableInfo {
     pub kind: TableKind,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Column {
     pub name: String,
     pub type_name: String,
+    /// Accepts NULL.
+    pub nullable: bool,
+    /// The column's default, as the database shows it.
+    pub default: Option<String>,
+    /// Filled in by the database (auto increment, identity, serial, generated): left out of inserts.
+    pub auto: bool,
+}
+
+/// How a column filter compares.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterOp {
+    #[default]
+    Contains,
+    NotContains,
+    StartsWith,
+    EndsWith,
+    Equals,
+    NotEquals,
+    Gt,
+    Gte,
+    Lt,
+    Lte,
+    Between,
+    Empty,
+    NotEmpty,
+    IsNull,
+    NotNull,
+}
+
+impl FilterOp {
+    /// Ops that need no value typed in.
+    pub fn no_value(self) -> bool {
+        matches!(self, FilterOp::Empty | FilterOp::NotEmpty | FilterOp::IsNull | FilterOp::NotNull)
+    }
+}
+
+/// A filter on one column, from the filter icon in its header.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ColumnFilter {
+    pub column: String,
+    pub op: FilterOp,
+    pub value: String,
+    /// Upper bound for Between.
+    pub value2: String,
 }
 
 /// What the grid asks for: one page, optionally sorted and filtered.
@@ -47,12 +93,23 @@ pub struct PageRequest {
     pub limit: u64,
     pub sort: Option<String>,
     pub desc: bool,
+    /// Text searched in every column.
     pub filter: String,
+    /// Per-column filters, all of which must match.
+    pub column_filters: Vec<ColumnFilter>,
 }
 
 impl PageRequest {
     pub fn has_filter(&self) -> bool {
-        !self.filter.trim().is_empty()
+        !self.filter.trim().is_empty() || !self.column_filters.is_empty()
+    }
+
+    /// Identifies the filtering (not sort or page), e.g. to cache row counts.
+    pub fn filter_key(&self) -> String {
+        if self.column_filters.is_empty() {
+            return self.filter.trim().to_string();
+        }
+        format!("{}\u{1}{}", self.filter.trim(), serde_json::to_string(&self.column_filters).unwrap_or_default())
     }
 }
 

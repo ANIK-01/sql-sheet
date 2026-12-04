@@ -46,7 +46,7 @@ async fn mysql_end_to_end() {
     assert_eq!(row[4], value::text("18446744073709551615"));
     assert_eq!(row[5], value::text("0x00FF"));
     assert_eq!(row[6], value::int(1));
-    let c = query::count(d.dialect(), &t, &cols, "brien");
+    let c = query::count(d.dialect(), &t, &cols, &PageRequest { filter: "brien".into(), ..Default::default() });
     assert_eq!(d.fetch(None, &c.sql, &c.params).await.unwrap().rows[0][0], value::int(1));
 
     match d.run(Some("sqlsheet_test"), "SELECT * FROM t WHERE id < 0", 10).await.unwrap() {

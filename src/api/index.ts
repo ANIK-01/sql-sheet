@@ -2,8 +2,8 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from './client';
 import type {
-  ConnectConfig, DriverInfo, ExportInfo, Page, PageRequest, Progress, QueryInfo, RecentFile,
-  SavedConnection, Settings, SourceInfo, TableInfo, Target,
+  CellValue, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
+  SavedConnection, Settings, SourceInfo, TableInfo, TableRef, Target,
 } from './types';
 
 export * from './types';
@@ -38,6 +38,15 @@ export const api = {
     tables: (sourceId: string, db: string) => call<TableInfo[]>('list_tables', { sourceId, db }),
     page: (target: Target, request: PageRequest) => call<Page>('get_page', { target, request }),
     copyPage: (target: Target, request: PageRequest) => call<string>('copy_page', { target, request }),
+    /** The view (filters and sort) as SQL to copy. Query results also need the SQL that made them. */
+    viewSql: (target: Target, request: PageRequest, query: { sourceId: string; sql: string } | null) =>
+      call<string>('view_sql', { target, request, query }),
+  },
+
+  edit: {
+    columns: (sourceId: string, table: TableRef) => call<Column[]>('table_columns', { sourceId, table }),
+    insertSql: (sourceId: string, table: TableRef, values: CellValue[]) => call<string>('insert_sql', { sourceId, table, values }),
+    insertRow: (sourceId: string, table: TableRef, values: CellValue[]) => call<InsertResult>('insert_row', { sourceId, table, values }),
   },
 
   query: {
@@ -45,7 +54,7 @@ export const api = {
   },
 
   export: {
-    view: (target: Target, view: Pick<PageRequest, 'sort' | 'desc' | 'filter'>, path: string, name: string) =>
+    view: (target: Target, view: Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnFilters'>, path: string, name: string) =>
       call<ExportInfo>('export_view', { target, view, path, name }),
     database: (sourceId: string, db: string, path: string) => call<ExportInfo>('export_database', { sourceId, db, path }),
   },

@@ -50,7 +50,7 @@ async fn postgres_end_to_end() {
     // NULLs first when sorting ascending, like the other databases
     let all = query::select_page(d.dialect(), &t, &cols, &PageRequest { limit: 10, sort: Some("price".into()), ..Default::default() });
     assert_eq!(d.fetch(t.db.as_deref(), &all.sql, &[]).await.unwrap().rows[0][0], value::int(2));
-    let c = query::count(d.dialect(), &t, &cols, "BRIEN");
+    let c = query::count(d.dialect(), &t, &cols, &PageRequest { filter: "BRIEN".into(), ..Default::default() });
     assert_eq!(d.fetch(t.db.as_deref(), &c.sql, &c.params).await.unwrap().rows[0][0], value::int(1));
 
     match d.run(db, "SELECT * FROM t WHERE id < 0", 10).await.unwrap() {

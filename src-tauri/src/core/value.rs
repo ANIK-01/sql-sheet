@@ -112,3 +112,21 @@ mod tests {
         assert_eq!(plain_number("1234567890123456"), None);
     }
 }
+
+/// A yes/no cell from a catalog query, however the driver returned it.
+pub fn truthy(v: &Cell) -> bool {
+    match v {
+        serde_json::Value::Bool(b) => *b,
+        serde_json::Value::Number(n) => n.as_i64().unwrap_or(0) != 0,
+        serde_json::Value::String(s) => matches!(s.to_ascii_lowercase().as_str(), "t" | "true" | "yes" | "y" | "1"),
+        _ => false,
+    }
+}
+
+/// A catalog text cell, None when NULL or empty.
+pub fn opt_text(v: &Cell) -> Option<String> {
+    match v {
+        serde_json::Value::Null => None,
+        other => Some(to_text(other)).filter(|s| !s.is_empty()),
+    }
+}

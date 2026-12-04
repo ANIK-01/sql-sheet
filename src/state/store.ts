@@ -1,7 +1,7 @@
 // App state (zustand). Only state and simple setters live here; each feature keeps its own
 // async actions in features/<name>/actions.ts.
 import { create } from 'zustand';
-import type { DriverInfo, Page, Progress, RecentFile, SavedConnection, Settings, SourceInfo, TableInfo, TableRef } from '../api';
+import type { ColumnFilter, DriverInfo, Page, Progress, RecentFile, SavedConnection, Settings, SourceInfo, TableInfo, TableRef } from '../api';
 
 export interface DbNode {
   open: boolean;
@@ -24,6 +24,7 @@ export interface View {
   sort: string | null;
   desc: boolean;
   filter: string;
+  columnFilters: ColumnFilter[];
 }
 
 export interface Tab {
@@ -34,6 +35,8 @@ export interface Tab {
   table?: TableRef;
   title: string;
   sql?: string;
+  /** The SQL that produced the current result (the editor may have changed since). */
+  ranSql?: string;
   resultId?: string | null;
   /** Message instead of a grid (e.g. "3 row(s) affected"). */
   message?: string;
@@ -101,6 +104,10 @@ interface AppState {
   tableFilters: Record<string, string>;
   connDialog: ConnDialogState | null;
   update: UpdateState | null;
+  /** The column filter box that is open, under its header or chip. */
+  colFilter: { tabId: string; column: string; x: number; y: number } | null;
+  /** The tab whose Add row form is open. */
+  addRow: string | null;
   cell: { title: string; text: string; meta: string } | null;
 }
 
@@ -121,6 +128,8 @@ export const useApp = create<AppState>(() => ({
   tableFilters: {},
   connDialog: null,
   update: null,
+  colFilter: null,
+  addRow: null,
   cell: null,
 }));
 

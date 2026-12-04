@@ -5,7 +5,7 @@ import { newId } from '../../shared/format';
 const sameTable = (a?: TableRef, b?: TableRef) => !!a && !!b && a.db === b.db && a.schema === b.schema && a.name === b.name;
 
 function freshView(): View {
-  return { offset: 0, limit: get().settings.pageSize || 100, sort: null, desc: false, filter: '' };
+  return { offset: 0, limit: get().settings.pageSize || 100, sort: null, desc: false, filter: '', columnFilters: [] };
 }
 
 function addTab(tab: Omit<Tab, 'id' | 'view'> & { view?: View }) {
@@ -79,7 +79,7 @@ export function targetOf(t: Tab): Target | null {
 export function setView(id: string, patch: Partial<View>) {
   const t = get().tabs.find((x) => x.id === id);
   if (!t) return;
-  const resetOffset = 'filter' in patch || 'sort' in patch || 'desc' in patch || 'limit' in patch;
+  const resetOffset = 'filter' in patch || 'columnFilters' in patch || 'sort' in patch || 'desc' in patch || 'limit' in patch;
   patchTab(id, { view: { ...t.view, ...(resetOffset ? { offset: 0 } : {}), ...patch } });
   loadPage(id);
 }

@@ -9,6 +9,8 @@ import { refreshSaved } from '../features/explorer/actions';
 import { ImportProgress } from '../features/files/ImportProgress';
 import { openPaths } from '../features/files/actions';
 import { CellDialog } from '../features/grid/CellDialog';
+import { ColumnFilterBox } from '../features/grid/ColumnFilterBox';
+import { AddRowDialog } from '../features/edit/AddRowDialog';
 import { loadSettings } from '../features/settings/theme';
 import { TabsBar } from '../features/tabs/TabsBar';
 import { UpdateBar } from '../features/updates/UpdateBar';
@@ -22,6 +24,8 @@ import { useShortcuts } from './useShortcuts';
 export function App() {
   const hasTabs = useApp((s) => s.tabs.length > 0);
   const dialog = useApp((s) => s.connDialog);
+  const colFilter = useApp((s) => s.colFilter);
+  const addRow = useApp((s) => s.addRow);
   const [sidebar, setSidebar] = useState(260);
   useShortcuts();
 
@@ -70,6 +74,8 @@ export function App() {
       </div>
       {dialog && <ConnectionDialog key={dialog.editing?.id ?? dialog.driver ?? 'new'} />}
       <CellDialog />
+      {colFilter && <ColumnFilterBox key={`${colFilter.tabId}|${colFilter.column}|${colFilter.x}`} />}
+      {addRow && <AddRowDialog key={addRow} />}
       <ImportProgress />
       <Toasts />
     </>

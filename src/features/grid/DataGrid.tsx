@@ -5,6 +5,8 @@ import { patchTab, set, toast, type PageState, type Tab } from '../../state/stor
 import { cellText } from '../../shared/format';
 import { openTable, setView } from '../tabs/actions';
 import { autoWidths, numericColumns } from './columns';
+import { Icon } from '../../shared/Icon';
+import { openFilterBox } from './filters';
 
 const ROW = 26;
 
@@ -40,7 +42,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   }, [page]);
   useEffect(() => {
     wrap.current?.scrollTo({ top: 0 });
-  }, [tab.view.offset, tab.view.filter, tab.view.sort, tab.view.desc]);
+  }, [tab.view.offset, tab.view.filter, tab.view.columnFilters, tab.view.sort, tab.view.desc]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -109,6 +111,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
             <th className="rn" title="Click a column header or a row number to highlight it. Double-click a cell to see its full value. Esc clears.">#</th>
             {page.columns.map((c, i) => {
               const sorted = tab.view.sort === c;
+              const filtered = tab.view.columnFilters.some((f) => f.column === c);
               return (
                 <th key={i} title={`Highlight column ${c}`} onClick={() => setHiCol((x) => (x === c ? null : c))} data-col={c} className={hiCol === c ? 'xc' : undefined}>
                   <span className="hd">{c}</span>
@@ -123,6 +126,20 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                   >
                     {sorted ? (tab.view.desc ? '▼' : '▲') : '⇅'}
                   </button>
+                  {!isOverview && (
+                    <button
+                      className={`filtbtn${filtered ? ' on' : ''}`}
+                      title={filtered ? `Change the filter on ${c}` : `Filter ${c}`}
+                      aria-label={`Filter ${c}`}
+                      data-testid={`filter-${c}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openFilterBox(tab.id, c, e.currentTarget.closest('th') as HTMLElement);
+                      }}
+                    >
+                      <Icon name="filter" size={13} />
+                    </button>
+                  )}
                   <span className="grip" onMouseDown={(e) => startResize(e, c, widths[i])} onClick={(e) => e.stopPropagation()} />
                 </th>
               );
@@ -173,7 +190,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
       </table>
       {page.rows.length === 0 && (
         <div className="grid-empty">
-          {tab.view.filter ? (isOverview ? 'No tables match the filter.' : 'No rows match the filter.') : isOverview ? 'This database has no tables.' : 'No rows.'}
+          {tab.view.filter || tab.view.columnFilters.length ? (isOverview ? 'No tables match the filter.' : 'No rows match the filters.') : isOverview ? 'This database has no tables.' : 'No rows.'}
         </div>
       )}
     </div>

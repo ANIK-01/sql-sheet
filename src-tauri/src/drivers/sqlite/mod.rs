@@ -216,9 +216,27 @@ impl Driver for SqliteDriver {
         let name = table.name.clone();
         self.with(move |c| {
             let mut st = c.prepare(&format!("PRAGMA table_info({})", SqliteDialect.quote(&name)))?;
-            let mut cols: Vec<Column> = st
-                .query_map([], |r| Ok(Column { name: r.get(1)?, type_name: r.get::<_, String>(2)? }))?
+            let rows: Vec<(Column, i64)> = st
+                .query_map([], |r| {
+                    let pk: i64 = r.get(5)?;
+                    let col = Column {
+                        name: r.get(1)?,
+                        type_name: r.get::<_, String>(2)?,
+                        nullable: r.get::<_, i64>(3)? == 0 && pk == 0,
+                        default: r.get::<_, Option<String>>(4)?,
+                        auto: false,
+                    };
+                    Ok((col, pk))
+                })?
                 .collect::<Result<_, _>>()?;
+            // a single INTEGER PRIMARY KEY is the rowid: SQLite numbers it when left out
+            let pks: Vec<usize> = rows.iter().enumerate().filter(|(_, (_, pk))| *pk > 0).map(|(i, _)| i).collect();
+            let mut cols: Vec<Column> = rows.into_iter().map(|(c, _)| c).collect();
+            if let [i] = pks.as_slice() {
+                if cols[*i].type_name.eq_ignore_ascii_case("INTEGER") {
+                    cols[*i].auto = true;
+                }
+            }
             if SqliteDriver::has_meta(c) {
                 let mut m = c.prepare(&format!("SELECT col, type FROM {META_TABLE} WHERE tbl = ?1 AND col IS NOT NULL"))?;
                 let types: HashMap<String, String> = m

@@ -165,7 +165,7 @@ async fn big_dump() {
         let last = d.seek_page(&big.table, total.saturating_sub(100), 100, total).await.unwrap().map(|r| r.rows.len());
         let seek_ms = t1.elapsed().as_millis();
         let t2 = std::time::Instant::now();
-        let c = query::count(d.dialect(), &big.table, &cols, "İstanbul");
+        let c = query::count(d.dialect(), &big.table, &cols, &PageRequest { filter: "İstanbul".into(), ..Default::default() });
         let hits = d.fetch(None, &c.sql, &c.params).await.unwrap().rows[0][0].clone();
         let filter_ms = t2.elapsed().as_millis();
         let rss = std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().find(|l| l.starts_with("VmHWM")).unwrap_or("").to_string();

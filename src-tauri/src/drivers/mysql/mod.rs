@@ -4,6 +4,7 @@ mod convert;
 mod dialect;
 
 use super::{errors, ConnectConfig, DriverInfo, Endpoint};
+use crate::core::value;
 use crate::core::{
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
@@ -149,16 +150,23 @@ impl Driver for MySqlDriver {
         let db = MySqlDialect.inline_text(t.db.as_deref().unwrap_or_default()).unwrap_or_default();
         let name = MySqlDialect.inline_text(&t.name).unwrap_or_default();
         let sql = format!(
-            "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = {db} AND TABLE_NAME = {name} ORDER BY ORDINAL_POSITION"
+            "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = {db} AND TABLE_NAME = {name} ORDER BY ORDINAL_POSITION"
         );
         Ok(self
             .fetch(None, &sql, &[])
             .await?
             .rows
             .into_iter()
-            .map(|r| Column {
-                name: r[0].as_str().unwrap_or_default().to_string(),
-                type_name: r[1].as_str().unwrap_or_default().to_string(),
+            .map(|r| {
+                let extra = value::to_text(&r[4]).to_ascii_lowercase();
+                Column {
+                    name: r[0].as_str().unwrap_or_default().to_string(),
+                    type_name: r[1].as_str().unwrap_or_default().to_string(),
+                    nullable: value::to_text(&r[2]).eq_ignore_ascii_case("YES"),
+                    // MariaDB shows "NULL" for "no default"
+                    default: value::opt_text(&r[3]).filter(|d| d != "NULL"),
+                    auto: extra.contains("auto_increment") || extra.contains("virtual generated") || extra.contains("stored generated"),
+                }
             })
             .collect())
     }

@@ -3,6 +3,7 @@
 
 pub mod browse;
 pub mod connections;
+pub mod edit;
 pub mod export;
 pub mod files;
 pub mod query;

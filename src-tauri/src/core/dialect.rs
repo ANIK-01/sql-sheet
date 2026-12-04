@@ -31,6 +31,32 @@ pub trait Dialect: Send + Sync {
     /// A column expression converted to text, so any column can be searched.
     fn as_text(&self, column_sql: &str) -> String;
 
+    /// Same, for SQL a person reads and copies (no conversion where the database doesn't need one).
+    fn as_text_readable(&self, column_sql: &str) -> String {
+        self.as_text(column_sql)
+    }
+
+    /// A plain string literal for SQL a person reads, copies or runs: 'it''s'.
+    fn readable_text(&self, value: &str) -> String {
+        format!("'{}'", value.replace('\'', "''"))
+    }
+
+    /// A literal that is safe to run when no bound parameters can be used.
+    fn exec_text(&self, value: &str) -> String {
+        self.inline_text(value).unwrap_or_else(|| self.readable_text(value))
+    }
+
+    /// A text literal given to a typed column when inserting. Databases that won't convert
+    /// text by themselves wrap it in a cast.
+    fn typed(&self, literal: String, _type_name: &str) -> String {
+        literal
+    }
+
+    /// INSERT of a row that takes every column's default.
+    fn insert_defaults(&self, table_sql: &str) -> String {
+        format!("INSERT INTO {table_sql} DEFAULT VALUES")
+    }
+
     /// Case-insensitive LIKE operator.
     fn like(&self) -> &'static str {
         "LIKE"

@@ -1,6 +1,7 @@
 use super::State;
 use crate::core::{Page, PageRequest, TableInfo};
 use crate::error::AppResult;
+use crate::services::browse::QuerySource;
 use crate::services::{browse, export, Target};
 
 #[tauri::command]
@@ -22,4 +23,10 @@ pub async fn get_page(app: State<'_>, target: Target, request: PageRequest) -> A
 #[tauri::command]
 pub async fn copy_page(app: State<'_>, target: Target, request: PageRequest) -> AppResult<String> {
     export::copy_page(&app, &target, &request).await
+}
+
+/// The grid's view (filters and sort) as SQL to copy.
+#[tauri::command]
+pub async fn view_sql(app: State<'_>, target: Target, request: PageRequest, query: Option<QuerySource>) -> AppResult<String> {
+    browse::view_sql(&app, &target, &request, query.as_ref()).await
 }

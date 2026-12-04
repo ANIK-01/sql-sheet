@@ -4,13 +4,15 @@
 //! - `browse`:  databases, tables, pages with sort / filter / count
 //! - `query`:   the SQL editor
 //! - `export`:  CSV / XLSX of a table, a query result or a whole database
+//! - `edit`:    add a row (with the INSERT shown first)
 
 pub mod browse;
 pub mod connect;
+pub mod edit;
 pub mod export;
 pub mod query;
 
-use crate::core::{PageRequest, TableRef};
+use crate::core::{ColumnFilter, PageRequest, TableRef};
 use crate::session::Sessions;
 use crate::store::Store;
 use serde::Deserialize;
@@ -48,10 +50,18 @@ pub struct View {
     pub sort: Option<String>,
     pub desc: bool,
     pub filter: String,
+    pub column_filters: Vec<ColumnFilter>,
 }
 
 impl View {
     pub fn request(&self) -> PageRequest {
-        PageRequest { offset: 0, limit: 0, sort: self.sort.clone(), desc: self.desc, filter: self.filter.clone() }
+        PageRequest {
+            offset: 0,
+            limit: 0,
+            sort: self.sort.clone(),
+            desc: self.desc,
+            filter: self.filter.clone(),
+            column_filters: self.column_filters.clone(),
+        }
     }
 }
