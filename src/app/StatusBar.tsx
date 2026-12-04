@@ -1,0 +1,19 @@
+import { useApp } from '../state/store';
+import { ThemePicker } from '../features/settings/ThemePicker';
+
+export function StatusBar() {
+  const tab = useApp((s) => s.tabs.find((t) => t.id === s.activeTab));
+  const src = useApp((s) => (tab ? s.sources[tab.sourceId] : undefined));
+  const count = useApp((s) => s.sourceOrder.length);
+  const note =
+    tab?.note ||
+    (src?.info.temporaryCopy ? 'Viewing a temporary copy. Your file is not changed.' : src?.info.kind === 'file' ? 'Changes from queries are saved straight to the file' : '');
+  return (
+    <footer className="status" data-testid="status">
+      <span>{src ? `${src.info.label} · ${src.info.version}${src.info.viaSsh ? ' · via SSH tunnel' : ''}` : `${count} open`}</span>
+      {tab?.kind === 'query' && tab.ms !== undefined && <span>Query {tab.ms} ms</span>}
+      <span className="note">{note}</span>
+      <ThemePicker />
+    </footer>
+  );
+}

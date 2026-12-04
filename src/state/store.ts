@@ -49,6 +49,8 @@ export interface PageState {
   error?: string;
   /** For the database overview: which row opens which table. */
   refs?: TableRef[];
+  /** Columns to right-align, when the page itself can't tell. */
+  numeric?: boolean[];
 }
 
 export interface Toast {

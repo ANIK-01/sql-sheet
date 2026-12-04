@@ -117,7 +117,7 @@ export async function loadPage(id: string) {
   if (!t) return;
   if (t.kind === 'db') {
     const o = overview(t);
-    set((s) => ({ pages: { ...s.pages, [id]: { page: o?.page ?? null, refs: o?.refs, loading: !o } } }));
+    set((s) => ({ pages: { ...s.pages, [id]: { page: o?.page ?? null, refs: o?.refs, numeric: [false, false, true], loading: !o } } }));
     return;
   }
   const target = targetOf(t);

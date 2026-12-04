@@ -1,0 +1,72 @@
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { fail, set, useApp } from '../state/store';
+import { Toasts } from '../shared/Toasts';
+import { ConnectionDialog } from '../features/connections/ConnectionDialog';
+import { Sidebar } from '../features/explorer/Sidebar';
+import { refreshSaved } from '../features/explorer/actions';
+import { ImportProgress } from '../features/files/ImportProgress';
+import { openPaths } from '../features/files/actions';
+import { CellDialog } from '../features/grid/CellDialog';
+import { loadSettings } from '../features/settings/theme';
+import { TabsBar } from '../features/tabs/TabsBar';
+import { StatusBar } from './StatusBar';
+import { Toolbar } from './Toolbar';
+import { Welcome } from './Welcome';
+import { Workspace } from './Workspace';
+import { useShortcuts } from './useShortcuts';
+
+export function App() {
+  const hasTabs = useApp((s) => s.tabs.length > 0);
+  const dialog = useApp((s) => s.connDialog);
+  const [sidebar, setSidebar] = useState(260);
+  useShortcuts();
+
+  useEffect(() => {
+    loadSettings().catch(fail);
+    api.drivers().then((drivers) => set({ drivers })).catch(fail);
+    refreshSaved().catch(fail);
+    // drop files anywhere to open them
+    const off = getCurrentWebview().onDragDropEvent((e) => {
+      const t = e.payload.type;
+      document.body.classList.toggle('dragging', t === 'enter' || t === 'over');
+      if (t === 'drop') openPaths(e.payload.paths);
+    });
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  const startResize = (e: React.MouseEvent) => {
+    const x0 = e.clientX;
+    const w0 = sidebar;
+    const move = (m: MouseEvent) => setSidebar(Math.min(520, Math.max(180, w0 + m.clientX - x0)));
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+    e.preventDefault();
+  };
+
+  return (
+    <>
+      <Toolbar />
+      <div className="body">
+        <Sidebar width={sidebar} />
+        <div className="resizer" onMouseDown={startResize} />
+        <main className="main">
+          <TabsBar />
+          {hasTabs ? <Workspace /> : <Welcome />}
+          <StatusBar />
+        </main>
+      </div>
+      {dialog && <ConnectionDialog key={dialog.editing?.id ?? dialog.driver ?? 'new'} />}
+      <CellDialog />
+      <ImportProgress />
+      <Toasts />
+    </>
+  );
+}
