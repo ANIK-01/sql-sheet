@@ -23,6 +23,8 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const wrap = useRef<HTMLDivElement>(null);
   const page = state?.page ?? null;
   const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
+  // double-click crosshair: one row (on this page) and one column (by name, kept across pages)
+  const [cross, setCross] = useState<{ r: number | null; col: string } | null>(null);
   const numeric = useMemo(() => state?.numeric ?? (page ? numericColumns(page) : []), [page, state?.numeric]);
   const auto = useMemo(() => (page ? autoWidths(page) : []), [page]);
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
@@ -30,21 +32,35 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
 
   const v = useVirtualizer({ count: page?.rows.length ?? 0, getScrollElement: () => wrap.current, estimateSize: () => ROW, overscan: 24 });
 
-  useEffect(() => setSel(null), [page]);
+  useEffect(() => {
+    setSel(null);
+    setCross((x) => (x && page?.columns.includes(x.col) ? { r: null, col: x.col } : null)); // new page: keep the column
+  }, [page]);
   useEffect(() => {
     wrap.current?.scrollTo({ top: 0 });
   }, [tab.view.offset, tab.view.filter, tab.view.sort, tab.view.desc]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!sel || !page || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'c') return;
+      if (!page || document.querySelector('.overlay')) return;
       if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.key === 'Escape' && cross) {
+        setCross(null);
+        return;
+      }
+      if (!sel) return;
+      if (e.key === 'Enter' && tab.kind !== 'db') {
+        e.preventDefault();
+        showCell(tab, page, sel.r, sel.c); // full value viewer
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'c') return;
       if (window.getSelection()?.toString()) return;
       navigator.clipboard.writeText(cellText(page.rows[sel.r]?.[sel.c] ?? null)).then(() => toast('Cell copied'));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, page]);
+  }, [sel, page, cross, tab]);
 
   const sortBy = (col: string) => {
     if (tab.view.sort !== col) setView(tab.id, { sort: col, desc: false });
@@ -86,9 +102,9 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
         </colgroup>
         <thead>
           <tr>
-            <th className="rn">#</th>
+            <th className="rn" title="Double-click a cell to highlight its row and column (Esc clears). Enter shows the full value.">#</th>
             {page.columns.map((c, i) => (
-              <th key={i} title={`Sort by ${c}`} onClick={() => sortBy(c)} data-col={c}>
+              <th key={i} title={`Sort by ${c}`} onClick={() => sortBy(c)} data-col={c} className={cross?.col === c ? 'xc' : undefined}>
                 {c}
                 {tab.view.sort === c && <span className="ar">{tab.view.desc ? '▼' : '▲'}</span>}
                 {page.types[i] && <span className="ty">{page.types[i]}</span>}
@@ -102,14 +118,21 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
           {items.map((it) => {
             const r = it.index;
             const row = page.rows[r];
+            const inRow = cross?.r === r;
             return (
               <tr key={r} style={{ height: ROW }}>
-                <td className="rn">{(tab.view.offset + r + 1).toLocaleString()}</td>
+                <td className={inRow ? 'rn xr' : 'rn'}>{(tab.view.offset + r + 1).toLocaleString()}</td>
                 {row.map((val, c) => {
                   const isNull = val === null;
                   const text = isNull ? 'NULL' : cellText(val);
                   const shown = text.length > 300 ? `${text.slice(0, 300)}…` : text;
-                  const cls = [isNull ? 'nul' : numeric[c] ? 'num' : '', sel?.r === r && sel?.c === c ? 'sel' : '', isOverview && c === 0 ? 'link' : ''].filter(Boolean).join(' ');
+                  const cls = [
+                    isNull ? 'nul' : numeric[c] ? 'num' : '',
+                    sel?.r === r && sel?.c === c ? 'sel' : '',
+                    isOverview && c === 0 ? 'link' : '',
+                    inRow ? 'xr' : '',
+                    cross?.col === page.columns[c] ? 'xc' : '',
+                  ].filter(Boolean).join(' ');
                   return (
                     <td
                       key={c}
@@ -118,7 +141,11 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                         setSel({ r, c });
                         if (isOverview && c === 0 && state?.refs?.[r]) openTable(tab.sourceId, state.refs[r], String(val));
                       }}
-                      onDoubleClick={() => !isOverview && showCell(tab, page, r, c)}
+                      onDoubleClick={() => {
+                        const col = page.columns[c];
+                        setCross((x) => (x?.r === r && x.col === col ? null : { r, col }));
+                        window.getSelection()?.removeAllRanges();
+                      }}
                     >
                       {isOverview && c === 2 && typeof val === 'number' ? val.toLocaleString() : shown.replace(/\r?\n/g, ' ↵ ')}
                     </td>
