@@ -83,6 +83,13 @@ input[type="checkbox"], input[type="radio"] { height: auto; }
 .sb-search { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 8px 10px; background: var(--side); border-bottom: 1px solid var(--line); color: var(--ink3); }
 .sb-search input { flex: 1; height: 28px; }
 .ts-count { font-size: 11px; white-space: nowrap; }
+.node mark, .sidebar mark { background: var(--warn-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
+/* table filter shown inside each opened database */
+.tfilter { display: flex; align-items: center; gap: 6px; height: 26px; margin: 2px 6px 2px 38px; padding: 0 7px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--panel); color: var(--ink3); }
+.tfilter.d1 { margin-left: 22px; }
+.tfilter:focus-within { outline: 2px solid var(--accent); outline-offset: 0; }
+.tfilter input { flex: 1; height: 22px; border: 0; padding: 0; background: none; outline: none; font-size: 12px; color: var(--ink); }
+.tfilter .cnt { font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sb-head { font-size: 11px; color: var(--ink3); padding: 12px 8px 4px; }
 .node {
   display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r);

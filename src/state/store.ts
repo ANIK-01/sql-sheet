@@ -84,7 +84,10 @@ interface AppState {
   pages: Record<string, PageState>;
   toasts: Toast[];
   importJob: ImportJob | null;
-  tableSearch: string;
+  /** Top sidebar search: servers, databases and files by name. */
+  sidebarSearch: string;
+  /** Table filter of each opened database, by "sourceId|db". */
+  tableFilters: Record<string, string>;
   connDialog: ConnDialogState | null;
   cell: { title: string; text: string; meta: string } | null;
 }
@@ -102,7 +105,8 @@ export const useApp = create<AppState>(() => ({
   pages: {},
   toasts: [],
   importJob: null,
-  tableSearch: '',
+  sidebarSearch: '',
+  tableFilters: {},
   connDialog: null,
   cell: null,
 }));

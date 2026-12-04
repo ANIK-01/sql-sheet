@@ -9,6 +9,8 @@ interface Props {
   dot?: boolean;
   icon: string;
   label: string;
+  /** Text to highlight inside the label (search match). */
+  match?: string;
   count?: string;
   selected?: boolean;
   title?: string;
@@ -18,7 +20,7 @@ interface Props {
 }
 
 /** One row of the sidebar tree. Clicking the arrow only expands; clicking the row opens. */
-export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, count, selected, title, onClick, actions, testId }: Props) {
+export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, match, count, selected, title, onClick, actions, testId }: Props) {
   return (
     <div
       className={`node${depth ? ` d${depth}` : ''}${selected ? ' sel' : ''}`}
@@ -44,9 +46,22 @@ export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, count, s
       )}
       {dot !== undefined && <span className={`dot${dot ? ' on' : ''}`} />}
       <Icon name={icon} />
-      <span className="lbl">{label}</span>
+      <span className="lbl"><Highlight text={label} match={match} /></span>
       {count ? <span className="cnt">{count}</span> : null}
       {actions}
     </div>
+  );
+}
+
+/** The label with the first occurrence of `match` marked. */
+export function Highlight({ text, match }: { text: string; match?: string }) {
+  const i = match ? text.toLowerCase().indexOf(match.toLowerCase()) : -1;
+  if (!match || i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + match.length)}</mark>
+      {text.slice(i + match.length)}
+    </>
   );
 }

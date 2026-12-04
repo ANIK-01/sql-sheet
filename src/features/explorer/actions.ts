@@ -42,17 +42,6 @@ export async function loadTables(sourceId: string, db: string) {
   }
 }
 
-/** Loads the table lists of every database not loaded yet, so the table search finds them. */
-export async function loadAllTables() {
-  const { sources } = get();
-  for (const [id, src] of Object.entries(sources)) {
-    for (const db of src.dbOrder) {
-      const node = get().sources[id]?.dbs?.[db];
-      if (node && !node.tables && !node.loading) await loadTables(id, db);
-    }
-  }
-}
-
 export function toggleSource(id: string) {
   const s = get().sources[id];
   if (s) patchSource(id, { open: !s.open });

@@ -8,7 +8,7 @@ A lightweight desktop SQL viewer that shows every table as a spreadsheet and exp
 - **Remote access:** **SSH tunnel** (password or key file with passphrase) and **SSL/TLS** (prefer, require, verify CA, verify full, custom CA file).
 - **Offline files:** SQLite 3 (`.db`, `.sqlite`, `.sqlite3`, `.db3`) read straight from disk, any size.
 - **`.sql` dumps, CSV and XLSX:** open without a database. Multi-GB files stream into a temporary copy with a progress bar and Cancel.
-- **Sheet view:** sort, filter, paging, resizable columns, database overview, table search across everything.
+- **Sheet view:** sort, filter, paging, resizable columns, database overview, row and column highlight; sidebar search for servers, databases and files, and a table filter in each opened database.
 - **SQL editor**, plus **export** of a table, a query result or a whole database (one workbook, or a folder of CSV files).
 - **Light / Dark / System** theme.
 
@@ -93,7 +93,7 @@ src/                         React front end (TypeScript)
 ├─ state/store.ts            app state (zustand): data + small setters
 ├─ features/                 one folder per feature, each with its components and actions.ts
 │  ├─ connections/           connection dialog (fields from the driver catalog), SSL, SSH
-│  ├─ explorer/              sidebar tree, table search
+│  ├─ explorer/              sidebar tree, search, per-database table filter
 │  ├─ grid/                  virtualized sheet, filter, paging, cell viewer
 │  ├─ query/                 SQL editor
 │  ├─ tabs/                  tables, results and database overviews as tabs
