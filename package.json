@@ -1,7 +1,7 @@
 {
   "name": "sql-sheet",
   "private": true,
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Lightweight desktop SQL viewer with a spreadsheet grid: MySQL, PostgreSQL (local, remote, SSH tunnel), SQLite, .sql dumps, CSV and XLSX, with CSV/XLSX export.",
   "type": "module",
   "license": "MIT",
