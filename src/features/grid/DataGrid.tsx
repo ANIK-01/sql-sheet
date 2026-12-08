@@ -7,6 +7,9 @@ import { openTable, setView } from '../tabs/actions';
 import { autoWidths, numericColumns } from './columns';
 import { Icon } from '../../shared/Icon';
 import { openFilterBox } from './filters';
+import { canAddRow } from '../edit/actions';
+import { clearPicked, setPicked, togglePicked } from './selection';
+import { useApp } from '../../state/store';
 
 const ROW = 26;
 
@@ -31,7 +34,17 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const numeric = useMemo(() => state?.numeric ?? (page ? numericColumns(page) : []), [page, state?.numeric]);
   const auto = useMemo(() => (page ? autoWidths(page) : []), [page]);
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
-  const rnWidth = Math.max(44, String(tab.view.offset + (page?.rows.length ?? 0)).length * 8 + 18);
+  // tables (not views or results) can have rows ticked for deleting
+  const canPick = tab.kind === 'table' && canAddRow(tab);
+  const picked = useApp((s) => s.selection[tab.id]);
+  const pickedSet = useMemo(() => new Set(picked ?? []), [picked]);
+  const lastPick = useRef<number | null>(null);
+  useEffect(() => {
+    // a new page (paging, sorting, filtering, reloading) starts with nothing ticked
+    if (pickedSet.size) clearPicked(tab.id);
+    lastPick.current = null;
+  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rnWidth = Math.max(44, String(tab.view.offset + (page?.rows.length ?? 0)).length * 8 + 18) + (canPick ? 22 : 0);
 
   const v = useVirtualizer({ count: page?.rows.length ?? 0, getScrollElement: () => wrap.current, estimateSize: () => ROW, overscan: 24 });
 
@@ -108,7 +121,23 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
         </colgroup>
         <thead>
           <tr>
-            <th className="rn" title="Click a column header or a row number to highlight it. Double-click a cell to see its full value. Esc clears.">#</th>
+            <th className="rn" title="Click a column header or a row number to highlight it. Double-click a cell to see its full value. Esc clears.">
+              {canPick && (
+                <input
+                  type="checkbox"
+                  className="pick"
+                  aria-label="Tick every row on this page"
+                  title="Tick every row on this page"
+                  checked={pickedSet.size > 0 && pickedSet.size === page.rows.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = pickedSet.size > 0 && pickedSet.size < page.rows.length;
+                  }}
+                  onChange={() => setPicked(tab.id, pickedSet.size === page.rows.length ? [] : page.rows.map((_, i) => i))}
+                  data-testid="pick-all"
+                />
+              )}
+              #
+            </th>
             {page.columns.map((c, i) => {
               const sorted = tab.view.sort === c;
               const filtered = tab.view.columnFilters.some((f) => f.column === c);
@@ -153,8 +182,24 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
             const row = page.rows[r];
             const inRow = hiRow === r;
             return (
-              <tr key={r} style={{ height: ROW }}>
+              <tr key={r} style={{ height: ROW }} className={pickedSet.has(r) ? 'picked' : undefined}>
                 <td className={inRow ? 'rn xr' : 'rn'} title="Highlight this row" onClick={() => setHiRow((x) => (x === r ? null : r))}>
+                  {canPick && (
+                    <input
+                      type="checkbox"
+                      className="pick"
+                      aria-label={`Tick row ${tab.view.offset + r + 1}`}
+                      title="Tick to delete (Shift+click ticks a range)"
+                      checked={pickedSet.has(r)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePicked(tab.id, r, e.shiftKey, lastPick.current);
+                        lastPick.current = r;
+                      }}
+                      onChange={() => {}}
+                      data-testid={`pick-${r}`}
+                    />
+                  )}
                   {(tab.view.offset + r + 1).toLocaleString()}
                 </td>
                 {row.map((val, c) => {

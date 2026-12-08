@@ -2,10 +2,12 @@
 //! the logic stays testable without the UI. Names match `src/api/` on the front end.
 
 pub mod browse;
+pub mod change;
 pub mod connections;
 pub mod edit;
 pub mod export;
 pub mod files;
+pub mod import_sql;
 pub mod query;
 pub mod settings;
 

@@ -276,6 +276,9 @@ mod tests {
 
     struct Test;
     impl Dialect for Test {
+        fn delete_first(&self, t: &str, w: &str) -> String {
+            format!("DELETE FROM {t} WHERE {w} LIMIT 1")
+        }
         fn quote(&self, i: &str) -> String {
             quote_with(i, '"')
         }

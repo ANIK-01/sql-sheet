@@ -43,6 +43,8 @@ pub struct Column {
     pub default: Option<String>,
     /// Filled in by the database (auto increment, identity, serial, generated): left out of inserts.
     pub auto: bool,
+    /// Part of the primary key: used to find rows to delete.
+    pub primary: bool,
 }
 
 /// How a column filter compares.
@@ -140,4 +142,48 @@ pub enum QueryOutcome {
 #[derive(Debug, Clone)]
 pub enum Param {
     Text(String),
+}
+
+/// Options for CREATE DATABASE. MySQL reads charset and collation; Postgres encoding and owner.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DatabaseOptions {
+    pub charset: String,
+    pub collation: String,
+    pub encoding: String,
+    pub owner: String,
+}
+
+/// What a new column's default is.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "value")]
+pub enum ColumnDefault {
+    #[default]
+    None,
+    Null,
+    /// The current date and time.
+    Now,
+    Value(String),
+}
+
+/// One column in Create table.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ColumnDef {
+    pub name: String,
+    pub type_name: String,
+    /// "120" or "10,2"; empty when the type takes none.
+    pub length: String,
+    pub nullable: bool,
+    pub primary: bool,
+    pub auto: bool,
+    pub default: ColumnDefault,
+}
+
+/// A table to create.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TableDef {
+    pub name: String,
+    pub columns: Vec<ColumnDef>,
 }

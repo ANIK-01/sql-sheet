@@ -1,11 +1,11 @@
 //! PostgreSQL servers (local, remote, cloud: AWS RDS, Supabase, Neon, DigitalOcean...).
 
 mod convert;
-mod dialect;
+pub mod dialect;
 
 use super::{errors, ConnectConfig, DriverInfo, Endpoint};
 use crate::core::value;
-use crate::core::{
+use crate::core::{Script, 
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
 use crate::error::{AppError, AppResult};
@@ -159,7 +159,8 @@ impl Driver for PgDriver {
     async fn columns(&self, t: &TableRef) -> AppResult<Vec<Column>> {
         let sql = format!(
             "SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull, pg_get_expr(ad.adbin, ad.adrelid),
-                    a.attidentity::text, a.attgenerated::text
+                    a.attidentity::text, a.attgenerated::text,
+                    EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY(i.indkey))
                FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
                LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
               WHERE n.nspname = {} AND c.relname = {} AND a.attnum > 0 AND NOT a.attisdropped
@@ -180,6 +181,7 @@ impl Driver for PgDriver {
                     type_name: r[1].as_str().unwrap_or_default().to_string(),
                     nullable: value::truthy(&r[2]),
                     auto: serial || value::opt_text(&r[4]).is_some() || value::opt_text(&r[5]).is_some(),
+                    primary: value::truthy(&r[6]),
                     default,
                 }
             })
@@ -269,9 +271,34 @@ impl Driver for PgDriver {
         }
     }
 
+    async fn script(&self, db: Option<&str>) -> AppResult<Box<dyn Script + '_>> {
+        let conn = self.pool(db).await.acquire().await.map_err(errors::query)?;
+        Ok(Box::new(PgScript { conn }))
+    }
+
+    async fn release_db(&self, db: &str) {
+        let pool = self.pools.lock().await.remove(db);
+        if let Some(p) = pool {
+            p.close().await;
+        }
+    }
+
     async fn close(&self) {
         for (_, p) in self.pools.lock().await.drain() {
             p.close().await;
         }
+    }
+}
+
+/// A file's statements on one pooled connection (pg_dump sets search_path once at the top).
+struct PgScript {
+    conn: sqlx::pool::PoolConnection<sqlx::Postgres>,
+}
+
+#[async_trait]
+impl Script for PgScript {
+    async fn exec(&mut self, sql: &str) -> AppResult<u64> {
+        let r = (&mut *self.conn).execute(sqlx::raw_sql(sql)).await.map_err(errors::query)?;
+        Ok(r.rows_affected())
     }
 }

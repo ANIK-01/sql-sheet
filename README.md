@@ -11,6 +11,9 @@ A lightweight desktop SQL viewer that shows every table as a spreadsheet and exp
 - **Sheet view:** sort, filter, paging, resizable columns, database overview, row and column highlight; sidebar search for servers, databases and files, and a table filter in each opened database.
 - **Column filters:** a filter icon on every column (contains, equals, >, <, between, empty, NULL …), shown as chips; **Copy SQL** copies the SELECT for what you see.
 - **Add row:** a form with one field per column (NULL, default and auto-increment handled) and a live, copyable INSERT preview.
+- **Create and delete:** new databases (MySQL, PostgreSQL) and tables (a column designer with a live CREATE TABLE preview); tick rows to delete them, or delete every row matching the filters; empty or delete tables and databases. Every change shows its SQL first, and big deletes ask you to type the name.
+- **Import SQL file** into a database (⋯ menu): runs a mysqldump, pg_dump or SQLite dump statement by statement on one connection, with progress and Cancel; triggers, functions and COPY data included. Stops at the first failing statement and says which.
+- **Calendar** on date and date-time fields in Add row.
 - **SQL editor**, plus **export** of a table, a query result or a whole database (one workbook, or a folder of CSV files).
 - **Light / Dark / System** theme.
 
@@ -117,6 +120,7 @@ src/                         React front end (TypeScript)
 │  ├─ explorer/              sidebar tree, search, per-database table filter
 │  ├─ updates/               update check, Update now bar
 │  ├─ edit/                  Add row form
+│  ├─ change/                create / delete databases, tables and rows; confirm dialog
 │  ├─ grid/                  virtualized sheet, filter, paging, cell viewer
 │  ├─ query/                 SQL editor
 │  ├─ tabs/                  tables, results and database overviews as tabs

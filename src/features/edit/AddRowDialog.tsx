@@ -3,6 +3,7 @@ import { api, type Column } from '../../api';
 import { set, toast, useApp } from '../../state/store';
 import { Dialog } from '../../shared/Dialog';
 import { useDebounced } from '../../shared/useDebounced';
+import { CalendarButton, DatePicker } from '../../shared/DatePicker';
 import { check, initialField, insertRow, isNumericType, toValues, type Field } from './actions';
 
 const placeholder = (c: Column, f: Field) => {
@@ -17,6 +18,10 @@ const placeholder = (c: Column, f: Field) => {
   return '';
 };
 
+/** Columns that hold a date, and whether they also hold a time of day. */
+const dateKind = (type: string): 'date' | 'datetime' | null =>
+  /timestamp|datetime/i.test(type) ? 'datetime' : /date/i.test(type) ? 'date' : null;
+
 /** A form with one field per column and the INSERT it will run, live. */
 export function AddRowDialog() {
   const tabId = useApp((s) => s.addRow);
@@ -27,6 +32,7 @@ export function AddRowDialog() {
   const [sql, setSql] = useState('');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [calendar, setCalendar] = useState<{ column: string; anchor: DOMRect } | null>(null);
   const close = () => set({ addRow: null });
 
   useEffect(() => {
@@ -79,7 +85,7 @@ export function AddRowDialog() {
                     {c.name}
                     {required && <span className="req" title="Required"> *</span>}
                   </label>
-                  <div className="ar-input">
+                  <div className={`ar-input${dateKind(c.typeName) ? ' has-cal' : ''}`}>
                     <input
                       id={`ar-${c.name}`}
                       className={f.mode !== 'value' ? 'ar-off' : undefined}
@@ -89,6 +95,7 @@ export function AddRowDialog() {
                       onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && submit()}
                       data-testid={`ar-${c.name}`}
                     />
+                    {dateKind(c.typeName) && <CalendarButton onClick={(anchor) => setCalendar({ column: c.name, anchor })} />}
                     {err && <div className="ar-err">{err}</div>}
                   </div>
                   <span className="ar-type muted small" title={c.typeName}>{c.typeName}</span>
@@ -112,6 +119,18 @@ export function AddRowDialog() {
             <button className="link small" onClick={() => navigator.clipboard.writeText(sql).then(() => toast('SQL copied'))} data-testid="ar-copy">Copy SQL</button>
           </div>
           <pre className="ar-sql" data-testid="ar-sql">{sql}</pre>
+          {calendar && cols && (
+            <DatePicker
+              value={fields[calendar.column]?.mode === 'value' ? fields[calendar.column].text : ''}
+              withTime={dateKind(cols.find((c) => c.name === calendar.column)?.typeName ?? '') === 'datetime'}
+              anchor={calendar.anchor}
+              onPick={(v) => {
+                put(calendar.column, { mode: 'value', text: v });
+                setCalendar(null);
+              }}
+              onClose={() => setCalendar(null)}
+            />
+          )}
           <div className="dlg-actions">
             <span className="muted small">Ctrl+Enter inserts</span>
             <span className="spacer" />

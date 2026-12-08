@@ -3,10 +3,10 @@
 //! Also used for the temporary copy that .sql, CSV and XLSX files are imported into.
 
 mod convert;
-mod dialect;
+pub mod dialect;
 
 use super::DriverInfo;
-use crate::core::{
+use crate::core::{Script, 
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
 use crate::error::{AppError, AppResult};
@@ -225,6 +225,7 @@ impl Driver for SqliteDriver {
                         nullable: r.get::<_, i64>(3)? == 0 && pk == 0,
                         default: r.get::<_, Option<String>>(4)?,
                         auto: false,
+                        primary: pk > 0,
                     };
                     Ok((col, pk))
                 })?
@@ -292,6 +293,10 @@ impl Driver for SqliteDriver {
             }
             Err(_) => Err(job.await.map_err(|e| AppError::msg(e.to_string()))?.err().unwrap_or_else(|| AppError::msg("Query failed."))),
         }
+    }
+
+    async fn script(&self, _db: Option<&str>) -> AppResult<Box<dyn Script + '_>> {
+        Ok(Box::new(SqliteScript { d: self }))
     }
 
     async fn run(&self, _db: Option<&str>, sql: &str, cap: usize) -> AppResult<QueryOutcome> {
@@ -411,5 +416,23 @@ impl Driver for SqliteDriver {
 impl SqliteDriver {
     pub fn is_readonly(&self) -> bool {
         self.readonly
+    }
+}
+
+/// SQLite already uses one connection for changes.
+struct SqliteScript<'a> {
+    d: &'a SqliteDriver,
+}
+
+#[async_trait]
+impl Script for SqliteScript<'_> {
+    async fn exec(&mut self, sql: &str) -> AppResult<u64> {
+        let sql = sql.to_string();
+        self.d
+            .with(move |c| {
+                c.execute_batch(&sql)?;
+                Ok(c.changes())
+            })
+            .await
     }
 }

@@ -1,11 +1,11 @@
 //! MySQL and MariaDB servers (XAMPP, Laragon, WAMP, MAMP, Docker, remote, cloud).
 
 mod convert;
-mod dialect;
+pub mod dialect;
 
 use super::{errors, ConnectConfig, DriverInfo, Endpoint};
 use crate::core::value;
-use crate::core::{
+use crate::core::{Script, 
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
 use crate::error::{AppError, AppResult};
@@ -150,7 +150,7 @@ impl Driver for MySqlDriver {
         let db = MySqlDialect.inline_text(t.db.as_deref().unwrap_or_default()).unwrap_or_default();
         let name = MySqlDialect.inline_text(&t.name).unwrap_or_default();
         let sql = format!(
-            "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = {db} AND TABLE_NAME = {name} ORDER BY ORDINAL_POSITION"
+            "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = {db} AND TABLE_NAME = {name} ORDER BY ORDINAL_POSITION"
         );
         Ok(self
             .fetch(None, &sql, &[])
@@ -166,6 +166,7 @@ impl Driver for MySqlDriver {
                     // MariaDB shows "NULL" for "no default"
                     default: value::opt_text(&r[3]).filter(|d| d != "NULL"),
                     auto: extra.contains("auto_increment") || extra.contains("virtual generated") || extra.contains("stored generated"),
+                    primary: value::to_text(&r[5]).eq_ignore_ascii_case("PRI"),
                 }
             })
             .collect())
@@ -259,6 +260,14 @@ impl Driver for MySqlDriver {
         }
     }
 
+    async fn script(&self, db: Option<&str>) -> AppResult<Box<dyn Script + '_>> {
+        let mut conn = self.pool.acquire().await.map_err(errors::query)?;
+        if let Some(db) = db.filter(|d| !d.is_empty()) {
+            conn.execute(sqlx::raw_sql(&format!("USE {}", MySqlDialect.quote(db)))).await.map_err(errors::query)?;
+        }
+        Ok(Box::new(MySqlScript { conn }))
+    }
+
     async fn close(&self) {
         self.pool.close().await;
     }
@@ -267,4 +276,17 @@ impl Driver for MySqlDriver {
 #[allow(dead_code)]
 fn _row_trait_in_scope(r: &sqlx::mysql::MySqlRow) -> usize {
     r.len()
+}
+
+/// A file's statements on one pooled connection; it goes back to the pool afterwards.
+struct MySqlScript {
+    conn: sqlx::pool::PoolConnection<sqlx::MySql>,
+}
+
+#[async_trait]
+impl Script for MySqlScript {
+    async fn exec(&mut self, sql: &str) -> AppResult<u64> {
+        let r = (&mut *self.conn).execute(sqlx::raw_sql(sql)).await.map_err(errors::query)?;
+        Ok(r.rows_affected())
+    }
 }

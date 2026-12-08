@@ -1,7 +1,7 @@
 // App state (zustand). Only state and simple setters live here; each feature keeps its own
 // async actions in features/<name>/actions.ts.
 import { create } from 'zustand';
-import type { ColumnFilter, DriverInfo, Page, Progress, RecentFile, SavedConnection, Settings, SourceInfo, TableInfo, TableRef } from '../api';
+import type { Change, ColumnFilter, DriverInfo, Page, Progress, RecentFile, SavedConnection, Settings, SourceInfo, TableInfo, TableRef } from '../api';
 
 export interface DbNode {
   open: boolean;
@@ -68,6 +68,32 @@ export interface ImportJob {
   progress: Progress | null;
 }
 
+/** One line of a pop-up menu (the sidebar's ⋯ and right-click). */
+export interface MenuItem {
+  label: string;
+  icon?: string;
+  danger?: boolean;
+  /** A line drawn above this item. */
+  divider?: boolean;
+  onClick: () => void;
+}
+
+/** A change waiting for the person to confirm it, with its SQL shown first. */
+export interface ConfirmState {
+  sourceId: string;
+  change: Change;
+  title: string;
+  /** What will be lost, in red. */
+  warning: string;
+  /** The text to type before the button works (a name or a count), or null for one click. */
+  typeToConfirm: string | null;
+  button: string;
+  /** The toast afterwards; {n} is replaced by the rows affected. */
+  done: string;
+  /** Run after it's done, to refresh what changed. */
+  after?: (affected: number) => void;
+}
+
 /** A newer release found by the updater, and how far installing it has got. */
 export interface UpdateState {
   version: string;
@@ -108,6 +134,16 @@ interface AppState {
   colFilter: { tabId: string; column: string; x: number; y: number } | null;
   /** The tab whose Add row form is open. */
   addRow: string | null;
+  menu: { x: number; y: number; items: MenuItem[] } | null;
+  confirm: ConfirmState | null;
+  /** Server (source id) whose New database form is open. */
+  newDb: string | null;
+  /** Where the Create table form adds the table. */
+  newTable: { sourceId: string; db: string } | null;
+  /** Where Import SQL file runs the file. */
+  sqlImport: { sourceId: string; db: string; path: string } | null;
+  /** Ticked rows (indexes into the current page), by tab. */
+  selection: Record<string, number[]>;
   cell: { title: string; text: string; meta: string } | null;
 }
 
@@ -130,6 +166,12 @@ export const useApp = create<AppState>(() => ({
   update: null,
   colFilter: null,
   addRow: null,
+  menu: null,
+  confirm: null,
+  newDb: null,
+  newTable: null,
+  selection: {},
+  sqlImport: null,
   cell: null,
 }));
 

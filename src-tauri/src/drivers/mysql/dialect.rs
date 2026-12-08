@@ -1,4 +1,5 @@
 use crate::core::dialect::{quote_with, Dialect};
+use crate::core::DatabaseOptions;
 
 pub struct MySqlDialect;
 
@@ -16,6 +17,28 @@ impl Dialect for MySqlDialect {
     /// MySQL also treats backslash as an escape inside quotes (unless NO_BACKSLASH_ESCAPES).
     fn readable_text(&self, value: &str) -> String {
         format!("'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
+    }
+    fn needs_length(&self, type_name: &str) -> bool {
+        matches!(type_name.trim().to_ascii_lowercase().as_str(), "varchar" | "varbinary")
+    }
+    fn auto_column(&self, type_sql: &str) -> String {
+        format!("{type_sql} NOT NULL AUTO_INCREMENT")
+    }
+    fn delete_first(&self, table_sql: &str, where_sql: &str) -> String {
+        format!("DELETE FROM {table_sql} WHERE {where_sql} LIMIT 1")
+    }
+    fn create_database(&self, name: &str, o: &DatabaseOptions) -> Option<String> {
+        let mut sql = format!("CREATE DATABASE {}", self.quote(name));
+        if !o.charset.is_empty() {
+            sql.push_str(&format!(" CHARACTER SET {}", o.charset));
+        }
+        if !o.collation.is_empty() {
+            sql.push_str(&format!(" COLLATE {}", o.collation));
+        }
+        Some(sql)
+    }
+    fn system_databases(&self) -> &'static [&'static str] {
+        &["mysql", "information_schema", "performance_schema", "sys"]
     }
     fn insert_defaults(&self, table_sql: &str) -> String {
         format!("INSERT INTO {table_sql} () VALUES ()")

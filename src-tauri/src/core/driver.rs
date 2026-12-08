@@ -52,5 +52,18 @@ pub trait Driver: Send + Sync {
     }
 
     /// Called when the connection or file is closed.
+    /// One connection for running a whole file of statements, so settings a file makes
+    /// (SET FOREIGN_KEY_CHECKS=0, search_path, …) hold for every statement after them.
+    async fn script(&self, db: Option<&str>) -> AppResult<Box<dyn Script + '_>>;
+
+    /// Lets go of connections to one database, so it can be dropped.
+    async fn release_db(&self, _db: &str) {}
+
     async fn close(&self) {}
+}
+
+/// A connection held for one file's statements. `exec` returns the rows changed.
+#[async_trait]
+pub trait Script: Send {
+    async fn exec(&mut self, sql: &str) -> AppResult<u64>;
 }

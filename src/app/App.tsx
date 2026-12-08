@@ -11,6 +11,11 @@ import { openPaths } from '../features/files/actions';
 import { CellDialog } from '../features/grid/CellDialog';
 import { ColumnFilterBox } from '../features/grid/ColumnFilterBox';
 import { AddRowDialog } from '../features/edit/AddRowDialog';
+import { Menu } from '../shared/Menu';
+import { ConfirmChange } from '../features/change/ConfirmChange';
+import { NewDatabaseDialog } from '../features/change/NewDatabaseDialog';
+import { CreateTableDialog } from '../features/change/CreateTableDialog';
+import { ImportSqlDialog } from '../features/change/ImportSqlDialog';
 import { loadSettings } from '../features/settings/theme';
 import { TabsBar } from '../features/tabs/TabsBar';
 import { UpdateBar } from '../features/updates/UpdateBar';
@@ -26,6 +31,10 @@ export function App() {
   const dialog = useApp((s) => s.connDialog);
   const colFilter = useApp((s) => s.colFilter);
   const addRow = useApp((s) => s.addRow);
+  const confirmChange = useApp((s) => s.confirm);
+  const newDb = useApp((s) => s.newDb);
+  const newTable = useApp((s) => s.newTable);
+  const sqlImport = useApp((s) => s.sqlImport);
   const [sidebar, setSidebar] = useState(260);
   useShortcuts();
 
@@ -76,6 +85,11 @@ export function App() {
       <CellDialog />
       {colFilter && <ColumnFilterBox key={`${colFilter.tabId}|${colFilter.column}|${colFilter.x}`} />}
       {addRow && <AddRowDialog key={addRow} />}
+      {confirmChange && <ConfirmChange key={JSON.stringify(confirmChange.change).slice(0, 200)} />}
+      {newDb && <NewDatabaseDialog key={newDb} />}
+      {newTable && <CreateTableDialog key={`${newTable.sourceId}|${newTable.db}`} />}
+      {sqlImport && <ImportSqlDialog key={sqlImport.path + sqlImport.db} />}
+      <Menu />
       <ImportProgress />
       <Toasts />
     </>

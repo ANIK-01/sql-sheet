@@ -5,8 +5,11 @@ import { fileName, fmt } from '../../shared/format';
 import { Icon } from '../../shared/Icon';
 import { openTable } from '../tabs/actions';
 import { openPaths } from '../files/actions';
-import { closeSource, connectSaved, deleteSaved, openDatabase, toggleDb, toggleSource } from './actions';
-import { TreeNode } from './TreeNode';
+import { connectSaved, openDatabase, toggleDb, toggleSource } from './actions';
+import { RowButton, TreeNode } from './TreeNode';
+import { openMenu } from '../../shared/Menu';
+import { canCreateDatabase, databaseMenu, fileMenu, serverMenu, tableMenu } from '../change/actions';
+import { set as setState } from '../../state/store';
 
 const fileIcon = (kind: string) => (kind === 'sqlite' ? 'file' : kind === 'sql' ? 'sql' : kind === 'xlsx' ? 'xlsx' : 'csv');
 const rowsLabel = (t: TableInfo) => (t.rows === null ? '' : `${t.approx ? '~' : ''}${fmt(t.rows)}`);
@@ -53,6 +56,8 @@ function Tables({ sourceId, db, depth }: { sourceId: string; db: string; depth: 
           testId={`table-${t.label}`}
           selected={cur?.kind === 'table' && cur.sourceId === sourceId && cur.table?.name === t.table.name && cur.table?.schema === t.table.schema && cur.db === t.table.db}
           onClick={() => openTable(sourceId, t.table, t.label)}
+          onMenu={(e) => openMenu(e, tableMenu(sourceId, db, t))}
+          actions={<RowButton icon="dots" title="More" testId={`more-table-${t.label}`} onClick={(e) => openMenu(e, tableMenu(sourceId, db, t))} />}
         />
       ))}
       {q && !list.length && <div className={`empty-line d${depth}`}>No tables match "{filter.trim()}"</div>}
@@ -87,6 +92,13 @@ function SourceChildren({ sourceId, q, showAll }: { sourceId: string; q: string;
               testId={`db-${db}`}
               selected={cur?.kind === 'db' && cur.sourceId === sourceId && cur.db === db}
               onClick={() => openDatabase(sourceId, db)}
+              onMenu={(e) => openMenu(e, databaseMenu(sourceId, db))}
+              actions={
+                <>
+                  <RowButton icon="tablePlus" title="New table" testId={`newtable-${db}`} onClick={() => setState({ newTable: { sourceId, db } })} />
+                  <RowButton icon="dots" title="More" testId={`more-db-${db}`} onClick={(e) => openMenu(e, databaseMenu(sourceId, db))} />
+                </>
+              }
             />
             {node.open && <Tables sourceId={sourceId} db={db} depth={2} />}
           </div>
@@ -167,23 +179,12 @@ export function Sidebar({ width }: { width: number }) {
               count={src ? '' : c.driver === 'postgres' ? 'PG' : 'MySQL'}
               testId={`saved-${c.name}`}
               onClick={() => (sid ? toggleSource(sid) : connectSaved(c.id))}
+              onMenu={(e) => openMenu(e, serverMenu(c, sid))}
               actions={
                 <>
                   {c.ssh.enabled && <span className="tag" title="Through an SSH tunnel">SSH</span>}
-                  <button className="x" title="Edit connection" onClick={(e) => { e.stopPropagation(); set({ connDialog: { editing: c } }); }}>
-                    <Icon name="edit" />
-                  </button>
-                  <button
-                    className="x"
-                    title={sid ? 'Disconnect' : 'Remove saved connection'}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (sid) closeSource(sid);
-                      else if (confirm(`Remove the saved connection "${c.name}"?`)) deleteSaved(c.id);
-                    }}
-                  >
-                    <Icon name="x" />
-                  </button>
+                  {sid && canCreateDatabase(sid) && <RowButton icon="dbPlus" title="New database" testId={`newdb-${c.name}`} onClick={() => setState({ newDb: sid })} />}
+                  <RowButton icon="dots" title="More" testId={`more-server-${c.name}`} onClick={(e) => openMenu(e, serverMenu(c, sid))} />
                 </>
               }
             />
@@ -208,10 +209,12 @@ export function Sidebar({ width }: { width: number }) {
               testId={`file-${s.info.label}`}
               selected={cur?.kind === 'db' && cur.sourceId === id}
               onClick={() => openDatabase(id, 'main')}
+              onMenu={(e) => openMenu(e, fileMenu(id))}
               actions={
-                <button className="x" title="Close file" onClick={(e) => { e.stopPropagation(); closeSource(id); }}>
-                  <Icon name="x" />
-                </button>
+                <>
+                  <RowButton icon="tablePlus" title="New table" testId={`newtable-file-${s.info.label}`} onClick={() => setState({ newTable: { sourceId: id, db: 'main' } })} />
+                  <RowButton icon="dots" title="More" onClick={(e) => openMenu(e, fileMenu(id))} />
+                </>
               }
             />
             <SourceChildren sourceId={id} q="" showAll />
