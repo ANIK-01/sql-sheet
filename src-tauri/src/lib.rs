@@ -63,6 +63,7 @@ pub fn run() {
             commands::change::apply_change,
             commands::export_sql::dump_preview,
             commands::export_sql::export_sql_dump,
+            commands::export_sql::export_view_sql,
             commands::import_sql::inspect_sql_file,
             commands::import_sql::import_sql_file,
             commands::query::run_query,

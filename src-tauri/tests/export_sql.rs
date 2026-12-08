@@ -240,3 +240,53 @@ async fn cancel_leaves_no_file() {
     assert!(!path.exists());
     connect::close_all(&app).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn table_and_result_as_inserts_keep_filters_and_sort() {
+    use sql_sheet_lib::core::{ColumnFilter, FilterOp};
+    use sql_sheet_lib::services::{query, Target, View};
+    let app = app("view");
+    let dir = app.temp_root.parent().unwrap().to_path_buf();
+    let a = dir.join("v.sqlite3");
+    rusqlite::Connection::open(&a)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, price NUMERIC, pic BLOB);
+             INSERT INTO items VALUES (1, 'pen', 1.5, X'00FF'), (2, 'O''Brien book', 12, zeroblob(100)), (3, 'pad', 3, NULL), (4, 'bag', 30, NULL);",
+        )
+        .unwrap();
+    let id = connect::open_file(&app, a.to_str().unwrap(), "o", |_| {}).await.unwrap().id;
+    let view = View {
+        sort: Some("price".into()),
+        desc: true,
+        column_filters: vec![ColumnFilter { column: "price".into(), op: FilterOp::Lt, value: "20".into(), value2: String::new() }],
+        ..Default::default()
+    };
+    let target = Target::Table { source_id: id.clone(), table: TableRef { db: None, schema: None, name: "items".into() } };
+    let path = dir.join("items.sql");
+    let r = export_sql::export_inserts(&app, &id, &target, &view, path.to_str().unwrap(), "items").await.unwrap();
+    assert_eq!(r.rows, 3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let book = text.find("'O''Brien book'").unwrap();
+    assert!(book < text.find("'pad'").unwrap() && text.find("'pad'").unwrap() < text.find("'pen'").unwrap(), "sorted by price, high first:\n{text}");
+    assert!(text.contains("INSERT INTO \"items\" (\"id\", \"name\", \"price\", \"pic\") VALUES") && text.contains("X'00FF'") && !text.contains("'bag'"));
+
+    // load it into a fresh copy of the table: every byte comes back
+    exec(&app, &id, None, "CREATE TABLE copy AS SELECT * FROM items WHERE 0").await;
+    let sql = text.replace("INSERT INTO \"items\"", "INSERT INTO \"copy\"");
+    exec(&app, &id, None, &sql).await;
+    assert_eq!(
+        rows(&app, &id, None, "SELECT id, hex(pic) FROM copy ORDER BY id").await,
+        rows(&app, &id, None, "SELECT id, hex(pic) FROM items WHERE price < 20 ORDER BY id").await
+    );
+
+    // a query result goes into a table named after the tab
+    let q = query::run(&app, &id, None, "SELECT name, price * 2 AS twice FROM items").await.unwrap();
+    let result = Target::Result { result_id: q.result_id.unwrap() };
+    let view = View { sort: Some("twice".into()), ..Default::default() };
+    let r = export_sql::export_inserts(&app, &id, &result, &view, path.to_str().unwrap(), "query_result").await.unwrap();
+    assert_eq!(r.rows, 4);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("INSERT INTO \"query_result\" (\"name\", \"twice\") VALUES\n('pen', 3"), "{text}");
+    connect::close_all(&app).await;
+}

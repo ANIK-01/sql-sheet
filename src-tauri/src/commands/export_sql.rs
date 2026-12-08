@@ -1,7 +1,9 @@
 use super::State;
 use crate::core::TableRef;
 use crate::error::AppResult;
+use crate::services::export::ExportInfo;
 use crate::services::export_sql::{self, DumpInfo, DumpOptions, DumpProgress};
+use crate::services::{Target, View};
 use tauri::ipc::Channel;
 
 /// How one table is rebuilt in a dump (CREATE, indexes, keys), for the export dialog.
@@ -25,4 +27,10 @@ pub async fn export_sql_dump(
         let _ = on_progress.send(p);
     })
     .await
+}
+
+/// The rows a table or query result shows, as INSERT statements in a .sql file.
+#[tauri::command]
+pub async fn export_view_sql(app: State<'_>, source_id: String, target: Target, view: View, path: String, name: String) -> AppResult<ExportInfo> {
+    export_sql::export_inserts(&app, &source_id, &target, &view, &path, &name).await
 }

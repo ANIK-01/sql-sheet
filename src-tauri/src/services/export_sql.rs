@@ -1,8 +1,9 @@
 //! SQL dumps: CREATE statements and INSERTs for a whole database or chosen tables, in a
 //! file that loads back into the same kind of database (any name, any server).
 
-use super::App;
-use crate::core::{query, DumpEnc, TableDdl, TableInfo, TableKind, TableRef};
+use super::export::ExportInfo;
+use super::{App, Target, View};
+use crate::core::{query, Column, Driver, DumpEnc, TableDdl, TableInfo, TableKind, TableRef};
 use crate::error::{AppError, AppResult};
 use crate::export::sql_out::{write_inserts, InsertTarget, SqlFile};
 use crate::session::Source;
@@ -79,19 +80,69 @@ pub async fn preview(app: &App, source_id: &str, table: &TableRef, drop: bool) -
     Ok(out.join("\n"))
 }
 
-/// The SELECT a dump reads a table with: generated columns left out, binary as hex.
-async fn data_query(src: &Source, t: &TableRef, ddl: &TableDdl) -> AppResult<(String, Vec<String>, Vec<DumpEnc>)> {
-    let d = src.driver.dialect();
-    let cols: Vec<_> = src.columns(t).await?.into_iter().filter(|c| !ddl.skip_columns.contains(&c.name)).collect();
-    let (exprs, enc): (Vec<String>, Vec<DumpEnc>) = cols
+/// How each column is read and written in INSERTs: binary as hex, numbers without quotes.
+fn encodings(d: &dyn crate::core::Dialect, cols: &[Column]) -> (Vec<String>, Vec<DumpEnc>) {
+    cols
         .iter()
         .map(|c| match d.dump_value(&d.quote(&c.name), &c.type_name) {
             (e, DumpEnc::Plain) if query::is_numeric_type(&c.type_name) => (e, DumpEnc::Number),
             other => other,
         })
-        .unzip();
+        .unzip()
+}
+
+/// The SELECT a dump reads a table with: generated columns left out, binary as hex.
+async fn data_query(src: &Source, t: &TableRef, ddl: &TableDdl) -> AppResult<(String, Vec<String>, Vec<DumpEnc>)> {
+    let d = src.driver.dialect();
+    let cols: Vec<_> = src.columns(t).await?.into_iter().filter(|c| !ddl.skip_columns.contains(&c.name)).collect();
+    let (exprs, enc) = encodings(d, &cols);
     let names = cols.into_iter().map(|c| c.name).collect();
     Ok((format!("SELECT {} FROM {}", exprs.join(", "), d.table(t)), names, enc))
+}
+
+/// The rows a table or query result shows (same filters and sort), as INSERTs into a table
+/// named like it. Query results go into `name`, written for the database of `source_id`.
+pub async fn export_inserts(app: &App, source_id: &str, target: &Target, view: &View, path: &str, name: &str) -> AppResult<ExportInfo> {
+    let (d, table_sql, columns, enc, mut rx): (Arc<dyn Driver>, String, Vec<String>, Vec<DumpEnc>, _) = match target {
+        Target::Table { source_id, table } => {
+            let src = app.sessions.get(source_id)?;
+            let d = src.driver.dialect();
+            let cols = src.columns(table).await?;
+            let ddl = src.driver.table_ddl(table).await.unwrap_or_default();
+            let cols: Vec<Column> = cols.into_iter().filter(|c| !ddl.skip_columns.contains(&c.name)).collect();
+            let (exprs, enc) = encodings(d, &cols);
+            let s = query::select_exprs(d, table, &cols, &exprs.join(", "), &view.request());
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            src.driver.stream(table.db.as_deref(), &s.sql, &s.params, tx).await?;
+            let table_sql = d.dump_table(table);
+            (src.driver.clone(), table_sql, cols.into_iter().map(|c| c.name).collect(), enc, rx)
+        }
+        Target::Result { .. } => {
+            let stream = super::export::open_stream(app, target, view).await?;
+            let src = app.sessions.get(source_id)?;
+            let enc = vec![DumpEnc::Plain; stream.columns.len()];
+            (src.driver.clone(), src.driver.dialect().quote(name), stream.columns, enc, stream.rx)
+        }
+    };
+    let path_buf = PathBuf::from(path);
+    let rows = tokio::task::spawn_blocking(move || -> AppResult<u64> {
+        let dialect = d.dialect();
+        let mut f = SqlFile::create(&path_buf)?;
+        f.comment(&format!("SQL Sheet {} · {}", env!("CARGO_PKG_VERSION"), d.version()))?;
+        let target = InsertTarget::new(dialect, &table_sql, &columns, "", enc, 500);
+        let n = write_inserts(&mut f, dialect, &target, &mut rx, &AtomicBool::new(false), |_| {})?;
+        f.finish()?;
+        Ok(n)
+    })
+    .await
+    .map_err(|e| AppError::msg(e.to_string()))?;
+    match rows {
+        Ok(rows) => Ok(ExportInfo { path: path.to_string(), rows, tables: 1 }),
+        Err(e) => {
+            let _ = std::fs::remove_file(path);
+            Err(e)
+        }
+    }
 }
 
 pub async fn dump(app: &App, source_id: &str, db: &str, opts: &DumpOptions, path: &str, job_id: &str, report: impl Fn(DumpProgress)) -> AppResult<DumpInfo> {

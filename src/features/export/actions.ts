@@ -4,8 +4,14 @@ import { activeTab, fail, get, toast } from '../../state/store';
 import { fmt, safeName } from '../../shared/format';
 import { targetOf } from '../tabs/actions';
 
-/** Exports what the current tab shows (all rows, same sort and filter) to CSV or XLSX. */
-export async function exportView(format: 'csv' | 'xlsx') {
+const FILTERS = {
+  csv: { name: 'CSV', extensions: ['csv'] },
+  xlsx: { name: 'Excel workbook', extensions: ['xlsx'] },
+  sql: { name: 'SQL file', extensions: ['sql'] },
+};
+
+/** Exports what the current tab shows (all rows, same sort and filter) to CSV, XLSX or SQL INSERTs. */
+export async function exportView(format: 'csv' | 'xlsx' | 'sql') {
   const t = activeTab();
   const target = t && targetOf(t);
   if (!t || !target) return toast('Open a table or run a query first.', true);
@@ -13,12 +19,12 @@ export async function exportView(format: 'csv' | 'xlsx') {
   const path = await save({
     title: `Export as ${format.toUpperCase()}`,
     defaultPath: `${safeName(name)}.${format}`,
-    filters: [format === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'Excel workbook', extensions: ['xlsx'] }],
+    filters: [FILTERS[format]],
   }).catch(fail);
   if (!path) return;
   toast('Exporting…');
   try {
-    const r = await api.export.view(target, t.view, path, safeName(name));
+    const r = format === 'sql' ? await api.export.viewSql(t.sourceId, target, t.view, path, safeName(name)) : await api.export.view(target, t.view, path, safeName(name));
     toast(`Saved ${fmt(r.rows)} rows to ${r.path}`);
   } catch (e) {
     fail(e);

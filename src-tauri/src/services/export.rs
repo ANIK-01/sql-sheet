@@ -16,7 +16,7 @@ pub struct ExportInfo {
 }
 
 /// Starts reading every row of a table or result (filtered and sorted like the grid).
-async fn open_stream(app: &App, target: &Target, view: &View) -> AppResult<RowStream> {
+pub(super) async fn open_stream(app: &App, target: &Target, view: &View) -> AppResult<RowStream> {
     match target {
         Target::Result { result_id } => {
             let t = app.sessions.result(result_id)?;
