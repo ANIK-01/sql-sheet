@@ -2,10 +2,11 @@
 
 mod convert;
 pub mod dialect;
+mod dump;
 
 use super::{errors, ConnectConfig, DriverInfo, Endpoint};
 use crate::core::value;
-use crate::core::{Script, 
+use crate::core::{Script, SchemaObject, TableDdl,
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
 use crate::error::{AppError, AppResult};
@@ -266,6 +267,14 @@ impl Driver for MySqlDriver {
             conn.execute(sqlx::raw_sql(&format!("USE {}", MySqlDialect.quote(db)))).await.map_err(errors::query)?;
         }
         Ok(Box::new(MySqlScript { conn }))
+    }
+
+    async fn table_ddl(&self, t: &TableRef) -> AppResult<TableDdl> {
+        dump::table_ddl(self, t).await
+    }
+
+    async fn schema_objects(&self, db: &str, tables: &[TableRef], views: &[TableRef], routines: bool) -> AppResult<Vec<SchemaObject>> {
+        dump::schema_objects(self, db, tables, views, routines).await
     }
 
     async fn close(&self) {

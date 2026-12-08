@@ -37,6 +37,15 @@ impl Dialect for MySqlDialect {
         }
         Some(sql)
     }
+    fn hex_select(&self, column_sql: &str) -> String {
+        format!("HEX({column_sql})")
+    }
+    fn dump_start(&self) -> Vec<String> {
+        vec!["SET NAMES utf8mb4;".into(), "SET FOREIGN_KEY_CHECKS = 0;".into(), "SET UNIQUE_CHECKS = 0;".into()]
+    }
+    fn dump_end(&self) -> Vec<String> {
+        vec!["SET UNIQUE_CHECKS = 1;".into(), "SET FOREIGN_KEY_CHECKS = 1;".into()]
+    }
     fn system_databases(&self) -> &'static [&'static str] {
         &["mysql", "information_schema", "performance_schema", "sys"]
     }

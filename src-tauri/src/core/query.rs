@@ -212,8 +212,13 @@ fn order_clause(d: &dyn Dialect, req: &PageRequest) -> String {
 
 /// Every row (filtered and sorted as requested). Used for exports.
 pub fn select_all(d: &dyn Dialect, t: &TableRef, columns: &[Column], req: &PageRequest) -> Statement {
+    select_exprs(d, t, columns, "*", req)
+}
+
+/// Same, reading `exprs` instead of every column as it is (e.g. binary columns as hex).
+pub fn select_exprs(d: &dyn Dialect, t: &TableRef, columns: &[Column], exprs: &str, req: &PageRequest) -> Statement {
     let w = where_clause(d, columns, req, Render::Run);
-    Statement { sql: format!("SELECT * FROM {}{}{}", d.table(t), w.sql, order_clause(d, req)), params: w.params }
+    Statement { sql: format!("SELECT {exprs} FROM {}{}{}", d.table(t), w.sql, order_clause(d, req)), params: w.params }
 }
 
 /// One page.

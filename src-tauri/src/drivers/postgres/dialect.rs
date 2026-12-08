@@ -46,6 +46,15 @@ impl Dialect for PgDialect {
         }
         Some(sql)
     }
+    fn hex_select(&self, column_sql: &str) -> String {
+        format!("encode({column_sql}, 'hex')")
+    }
+    fn hex_literal(&self, hex: &str) -> String {
+        format!("'\\x{hex}'::bytea")
+    }
+    fn dump_start(&self) -> Vec<String> {
+        vec!["SET client_encoding = 'UTF8';".into(), "SET standard_conforming_strings = on;".into()]
+    }
     fn system_databases(&self) -> &'static [&'static str] {
         &["postgres", "template0", "template1"]
     }

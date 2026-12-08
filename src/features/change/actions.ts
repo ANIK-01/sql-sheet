@@ -156,13 +156,17 @@ export function databaseMenu(sourceId: string, db: string): MenuItem[] {
   const items: MenuItem[] = [
     { label: 'Refresh', icon: 'refresh', onClick: () => loadTables(sourceId, db) },
     { label: 'Import SQL file…', icon: 'fileImport', onClick: () => pickSqlToImport(sourceId, db) },
+    { label: 'Export as SQL…', icon: 'fileExport', onClick: () => set({ sqlDump: { sourceId, db } }) },
   ];
   if (canCreateDatabase(sourceId)) items.push({ label: 'Delete database…', icon: 'trash', danger: true, divider: true, onClick: () => askDropDatabase(sourceId, db) });
   return items;
 }
 
 export function tableMenu(sourceId: string, dbKey: string, info: TableInfo): MenuItem[] {
-  const items: MenuItem[] = [{ label: 'Refresh', icon: 'refresh', onClick: () => afterTableChange(sourceId, info.table, dbKey) }];
+  const items: MenuItem[] = [
+    { label: 'Refresh', icon: 'refresh', onClick: () => afterTableChange(sourceId, info.table, dbKey) },
+    { label: 'Export as SQL…', icon: 'fileExport', onClick: () => set({ sqlDump: { sourceId, db: dbKey, only: info.table } }) },
+  ];
   if (canChangeTable(info)) {
     items.push({ label: 'Empty table…', icon: 'eraser', danger: true, divider: true, onClick: () => askEmptyTable(sourceId, dbKey, info) });
     items.push({ label: 'Delete table…', icon: 'trash', danger: true, onClick: () => askDropTable(sourceId, dbKey, info) });
@@ -174,6 +178,7 @@ export function fileMenu(sourceId: string): MenuItem[] {
   return [
     { label: 'Refresh', icon: 'refresh', onClick: () => loadTables(sourceId, 'main') },
     { label: 'Import SQL file…', icon: 'fileImport', onClick: () => pickSqlToImport(sourceId, 'main') },
+    { label: 'Export as SQL…', icon: 'fileExport', onClick: () => set({ sqlDump: { sourceId, db: 'main' } }) },
     { label: 'Close file', icon: 'x', divider: true, onClick: () => closeSource(sourceId) },
   ];
 }

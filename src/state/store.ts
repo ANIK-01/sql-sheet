@@ -142,6 +142,8 @@ interface AppState {
   newTable: { sourceId: string; db: string } | null;
   /** Where Import SQL file runs the file. */
   sqlImport: { sourceId: string; db: string; path: string } | null;
+  /** Export as SQL: a database, or one table of it (`only`). */
+  sqlDump: { sourceId: string; db: string; only?: TableRef } | null;
   /** Ticked rows (indexes into the current page), by tab. */
   selection: Record<string, number[]>;
   cell: { title: string; text: string; meta: string } | null;
@@ -172,6 +174,7 @@ export const useApp = create<AppState>(() => ({
   newTable: null,
   selection: {},
   sqlImport: null,
+  sqlDump: null,
   cell: null,
 }));
 

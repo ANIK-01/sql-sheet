@@ -16,6 +16,7 @@ import { ConfirmChange } from '../features/change/ConfirmChange';
 import { NewDatabaseDialog } from '../features/change/NewDatabaseDialog';
 import { CreateTableDialog } from '../features/change/CreateTableDialog';
 import { ImportSqlDialog } from '../features/change/ImportSqlDialog';
+import { SqlDumpDialog } from '../features/export/SqlDumpDialog';
 import { loadSettings } from '../features/settings/theme';
 import { TabsBar } from '../features/tabs/TabsBar';
 import { UpdateBar } from '../features/updates/UpdateBar';
@@ -35,6 +36,7 @@ export function App() {
   const newDb = useApp((s) => s.newDb);
   const newTable = useApp((s) => s.newTable);
   const sqlImport = useApp((s) => s.sqlImport);
+  const sqlDump = useApp((s) => s.sqlDump);
   const [sidebar, setSidebar] = useState(260);
   useShortcuts();
 
@@ -89,6 +91,7 @@ export function App() {
       {newDb && <NewDatabaseDialog key={newDb} />}
       {newTable && <CreateTableDialog key={`${newTable.sourceId}|${newTable.db}`} />}
       {sqlImport && <ImportSqlDialog key={sqlImport.path + sqlImport.db} />}
+      {sqlDump && <SqlDumpDialog key={sqlDump.sourceId + sqlDump.db + (sqlDump.only?.name ?? '')} />}
       <Menu />
       <ImportProgress />
       <Toasts />

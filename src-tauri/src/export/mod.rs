@@ -1,9 +1,10 @@
-//! CSV and XLSX export. Both read rows in batches from a channel, so tables of any size
+//! CSV, XLSX and SQL export. Both read rows in batches from a channel, so tables of any size
 //! export without filling memory. Every source (tables, query results, files) feeds the
 //! same writers.
 
 mod csv_out;
 mod xlsx_out;
+pub mod sql_out;
 
 pub use csv_out::{to_tsv, write_csv};
 pub use xlsx_out::{write_xlsx, SheetSource, MAX_SHEET_ROWS};

@@ -389,3 +389,18 @@ button.link.muted-link { color: var(--ink3); }
 .dp-time.bad input { border-color: var(--err); }
 .dp-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .dp-hint { font-size: 11px; color: var(--err); }
+
+/* Export as SQL */
+.dump-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.dump-list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 0; margin-bottom: 12px; }
+.dump-list label { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.dump-list label:hover { background: var(--head); }
+.dump-list svg { width: 15px; height: 15px; color: var(--ink2); flex: none; }
+.dump-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dump-seg { grid-template-columns: repeat(3, 1fr); margin-bottom: 4px; }
+.dump-checks { margin-top: 8px; }
+.dump-checks label.off { opacity: .5; }
+.dump-checks select { margin-left: 6px; height: 26px; }
+.dump-note { margin: 10px 0 0; }
+.dump-sql { max-height: 220px; white-space: pre; }
+.dump-path { word-break: break-all; }

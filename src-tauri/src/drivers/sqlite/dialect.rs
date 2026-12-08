@@ -1,5 +1,5 @@
 use crate::core::dialect::{quote_with, Dialect};
-use crate::core::TableRef;
+use crate::core::{DumpEnc, TableRef};
 
 pub struct SqliteDialect;
 
@@ -28,6 +28,16 @@ impl Dialect for SqliteDialect {
     }
     fn delete_first(&self, table_sql: &str, where_sql: &str) -> String {
         format!("DELETE FROM {table_sql} WHERE rowid IN (SELECT rowid FROM {table_sql} WHERE {where_sql} LIMIT 1)")
+    }
+    /// quote() gives the exact literal for any value, whatever the column's declared type.
+    fn dump_value(&self, column_sql: &str, _type_name: &str) -> (String, DumpEnc) {
+        (format!("quote({column_sql})"), DumpEnc::Literal)
+    }
+    fn dump_start(&self) -> Vec<String> {
+        vec!["PRAGMA foreign_keys = OFF;".into(), "BEGIN TRANSACTION;".into()]
+    }
+    fn dump_end(&self) -> Vec<String> {
+        vec!["COMMIT;".into()]
     }
     fn like_escape(&self) -> &'static str {
         " ESCAPE '\\'"
