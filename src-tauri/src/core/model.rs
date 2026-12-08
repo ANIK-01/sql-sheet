@@ -187,3 +187,41 @@ pub struct TableDef {
     pub name: String,
     pub columns: Vec<ColumnDef>,
 }
+
+/// What a SQL dump writes to rebuild one table, around its data.
+#[derive(Debug, Clone, Default)]
+pub struct TableDdl {
+    /// DROP TABLE IF EXISTS …
+    pub drop: String,
+    /// CREATE TABLE and what it needs first (schema, sequences), each a whole statement.
+    pub before: Vec<String>,
+    /// Right after this table's data: indexes, ID counters.
+    pub after: Vec<String>,
+    /// At the very end, once every table has its rows: foreign keys.
+    pub links: Vec<String>,
+    /// Columns the database computes itself: left out of INSERTs.
+    pub skip_columns: Vec<String>,
+    /// Added after the INSERT's column list, e.g. Postgres's OVERRIDING SYSTEM VALUE.
+    pub insert_extra: String,
+}
+
+/// A view, trigger or routine in a dump, written as-is (MySQL ones come with DELIMITER lines).
+#[derive(Debug, Clone)]
+pub struct SchemaObject {
+    pub kind: String,
+    pub name: String,
+    pub text: String,
+}
+
+/// How a column's values are read and written in a SQL dump.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DumpEnc {
+    /// Read as usual; written as a number, TRUE/FALSE or a quoted string.
+    Plain,
+    /// A number column whose values arrive as text (DECIMAL 9.50): written without quotes.
+    Number,
+    /// Read as hex text; written as a binary literal (keeps every byte).
+    Hex,
+    /// The database already wrote the SQL literal (SQLite's quote()).
+    Literal,
+}

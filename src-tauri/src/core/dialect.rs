@@ -1,7 +1,7 @@
 //! The few SQL details that differ between databases. Each driver folder has a small
 //! `dialect.rs` implementing this; everything else is shared.
 
-use super::{DatabaseOptions, TableRef};
+use super::{DatabaseOptions, DumpEnc, TableRef};
 
 pub trait Dialect: Send + Sync {
     /// Quote an identifier: `name` (MySQL) or "name" (Postgres, SQLite).
@@ -88,6 +88,44 @@ pub trait Dialect: Send + Sync {
     /// Databases that must never be dropped.
     fn system_databases(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    /// Reads a binary column as hex text, so a dump keeps every byte.
+    fn hex_select(&self, column_sql: &str) -> String {
+        format!("hex({column_sql})")
+    }
+
+    /// The expression a dump reads a column with, and how its values are then written.
+    fn dump_value(&self, column_sql: &str, type_name: &str) -> (String, DumpEnc) {
+        let t = type_name.to_ascii_lowercase();
+        const SPATIAL: [&str; 8] =
+            ["geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"];
+        if t.contains("blob") || t.contains("binary") || t == "bytea" || SPATIAL.contains(&t.as_str()) {
+            (self.hex_select(column_sql), DumpEnc::Hex)
+        } else {
+            (column_sql.to_string(), DumpEnc::Plain)
+        }
+    }
+
+    /// Table name inside a dump: no database part, so the file loads into any database.
+    fn dump_table(&self, t: &TableRef) -> String {
+        match t.schema.as_deref() {
+            Some(s) if s != "public" && !s.is_empty() => format!("{}.{}", self.quote(s), self.quote(&t.name)),
+            _ => self.quote(&t.name),
+        }
+    }
+
+    /// Binary data from its hex text.
+    fn hex_literal(&self, hex: &str) -> String {
+        format!("X'{hex}'")
+    }
+
+    /// Lines at the top and bottom of a dump (character set, foreign-key checks, transaction).
+    fn dump_start(&self) -> Vec<String> {
+        vec![]
+    }
+    fn dump_end(&self) -> Vec<String> {
+        vec![]
     }
 
     /// INSERT of a row that takes every column's default.

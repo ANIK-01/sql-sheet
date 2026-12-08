@@ -240,3 +240,30 @@ export interface SqlImportResult {
   seconds: number;
   note: string;
 }
+
+/** What a SQL dump holds. */
+export interface DumpOptions {
+  tables: TableRef[];
+  structure: boolean;
+  data: boolean;
+  drop: boolean;
+  createDatabase: boolean;
+  objects: boolean;
+  rowsPerInsert: number;
+}
+
+export interface DumpProgress {
+  table: string;
+  done: number;
+  total: number;
+  rows: number;
+}
+
+export interface DumpInfo {
+  path: string;
+  tables: number;
+  views: number;
+  objects: number;
+  rows: number;
+  seconds: number;
+}

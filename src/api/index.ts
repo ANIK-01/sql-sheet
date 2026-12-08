@@ -2,7 +2,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from './client';
 import type {
-  CellValue, Change, SqlFileInfo, SqlImportResult, ChangeApplied, ChangePreview, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
+  CellValue, Change, DumpInfo, DumpOptions, DumpProgress, SqlFileInfo, SqlImportResult, ChangeApplied, ChangePreview, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
   SavedConnection, Settings, SourceInfo, TableInfo, TableRef, Target,
 } from './types';
 
@@ -70,6 +70,14 @@ export const api = {
     view: (target: Target, view: Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnFilters'>, path: string, name: string) =>
       call<ExportInfo>('export_view', { target, view, path, name }),
     database: (sourceId: string, db: string, path: string) => call<ExportInfo>('export_database', { sourceId, db, path }),
+    /** How one table is rebuilt in a SQL dump. */
+    dumpPreview: (sourceId: string, table: TableRef, drop: boolean) => call<string>('dump_preview', { sourceId, table, drop }),
+    /** Writes a .sql dump; files.cancel(jobId) stops it. */
+    sqlDump: (sourceId: string, db: string, options: DumpOptions, path: string, jobId: string, onProgress: (p: DumpProgress) => void) => {
+      const channel = new Channel<DumpProgress>();
+      channel.onmessage = onProgress;
+      return call<DumpInfo>('export_sql_dump', { sourceId, db, options, path, jobId, onProgress: channel });
+    },
   },
 
   settings: {

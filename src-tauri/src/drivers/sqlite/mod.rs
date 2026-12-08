@@ -4,9 +4,10 @@
 
 mod convert;
 pub mod dialect;
+mod dump;
 
 use super::DriverInfo;
-use crate::core::{Script, 
+use crate::core::{Script, SchemaObject, TableDdl,
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
 use crate::error::{AppError, AppResult};
@@ -387,6 +388,14 @@ impl Driver for SqliteDriver {
         }
         let sql = format!("SELECT * FROM {} WHERE rowid > {offset} ORDER BY rowid LIMIT {}", SqliteDialect.quote(&name), limit.max(1));
         self.with(move |c| read_rows(c, &sql, &[])).await.map(Some)
+    }
+
+    async fn table_ddl(&self, t: &TableRef) -> AppResult<TableDdl> {
+        dump::table_ddl(self, t).await
+    }
+
+    async fn schema_objects(&self, _db: &str, tables: &[TableRef], views: &[TableRef], _routines: bool) -> AppResult<Vec<SchemaObject>> {
+        dump::schema_objects(self, tables, views).await
     }
 
     async fn close(&self) {

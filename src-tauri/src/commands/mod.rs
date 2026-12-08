@@ -6,6 +6,7 @@ pub mod change;
 pub mod connections;
 pub mod edit;
 pub mod export;
+pub mod export_sql;
 pub mod files;
 pub mod import_sql;
 pub mod query;
