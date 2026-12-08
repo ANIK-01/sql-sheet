@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type React from 'react';
 import { Icon } from '../../shared/Icon';
 
 interface Props {
@@ -16,11 +17,13 @@ interface Props {
   title?: string;
   onClick: () => void;
   actions?: ReactNode;
+  /** Right-click: opens the row's menu. */
+  onMenu?: (e: React.MouseEvent) => void;
   testId?: string;
 }
 
 /** One row of the sidebar tree. Clicking the arrow only expands; clicking the row opens. */
-export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, match, count, selected, title, onClick, actions, testId }: Props) {
+export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, match, count, selected, title, onClick, actions, onMenu, testId }: Props) {
   return (
     <div
       className={`node${depth ? ` d${depth}` : ''}${selected ? ' sel' : ''}`}
@@ -29,6 +32,7 @@ export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, match, c
       title={title ?? label}
       data-testid={testId}
       onClick={onClick}
+      onContextMenu={onMenu}
       onKeyDown={(e) => e.key === 'Enter' && onClick()}
     >
       {open === undefined ? (
@@ -63,5 +67,23 @@ export function Highlight({ text, match }: { text: string; match?: string }) {
       <mark>{text.slice(i, i + match.length)}</mark>
       {text.slice(i + match.length)}
     </>
+  );
+}
+
+/** A small icon button on a row, shown while the row is under the mouse. */
+export function RowButton({ icon, title, onClick, testId }: { icon: string; title: string; onClick: (e: React.MouseEvent) => void; testId?: string }) {
+  return (
+    <button
+      className={`rowbtn${icon === 'dots' ? ' more' : ''}`}
+      title={title}
+      aria-label={title}
+      data-testid={testId}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e);
+      }}
+    >
+      <Icon name={icon} size={icon === 'dots' ? 16 : 15} />
+    </button>
   );
 }

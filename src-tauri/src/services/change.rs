@@ -1,0 +1,119 @@
+//! Changes to databases, tables and rows. Each change can be previewed as readable SQL
+//! (shown, with Copy SQL, before anything runs) and then applied.
+
+use super::App;
+use crate::core::change::{self, DeletePlan};
+use crate::core::query::Render;
+use crate::core::{Cell, DatabaseOptions, PageRequest, QueryOutcome, TableDef, TableRef};
+use crate::error::{AppError, AppResult};
+use crate::session::Source;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Change {
+    CreateDatabase { name: String, options: DatabaseOptions },
+    DropDatabase { name: String },
+    CreateTable { db: Option<String>, table: TableDef },
+    DropTable { table: TableRef },
+    EmptyTable { table: TableRef },
+    /// Rows ticked in the grid: `columns` are the page's columns, `rows` their values.
+    DeleteRows { table: TableRef, columns: Vec<String>, rows: Vec<Vec<Cell>> },
+    /// Every row matching the grid's filters.
+    DeleteMatching { table: TableRef, request: PageRequest },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub sql: String,
+    /// How rows are found, for deletes.
+    pub note: String,
+    /// Rows affected, where it can be known first (delete matching).
+    pub count: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    pub affected: u64,
+    /// The table or database it made, so the UI can open it.
+    pub table: Option<TableRef>,
+    pub note: String,
+}
+
+fn check<T>(r: Result<T, String>) -> AppResult<T> {
+    r.map_err(AppError::msg)
+}
+
+/// The SQL statements a change runs, in the form asked for.
+async fn statements(src: &Source, change: &Change, render: Render) -> AppResult<(Vec<String>, String, Option<TableRef>)> {
+    let d = src.driver.dialect();
+    Ok(match change {
+        Change::CreateDatabase { name, options } => (vec![check(change::create_database(d, name, options))?], String::new(), None),
+        Change::DropDatabase { name } => (vec![check(change::drop_database(d, name))?], String::new(), None),
+        Change::CreateTable { db, table } => {
+            let t = d.new_table(db.as_deref(), &table.name);
+            (vec![check(change::create_table(d, &t, table))?], String::new(), Some(t))
+        }
+        Change::DropTable { table } => (vec![change::drop_table(d, table)], String::new(), None),
+        Change::EmptyTable { table } => (vec![change::empty_table(d, table)], String::new(), None),
+        Change::DeleteRows { table, columns, rows } => {
+            let cols = src.columns(table).await?;
+            let DeletePlan { statements, how } = check(change::delete_rows(d, table, &cols, columns, rows, render))?;
+            (statements, how, None)
+        }
+        Change::DeleteMatching { table, request } => {
+            let cols = src.columns(table).await?;
+            (vec![check(change::delete_matching(d, table, &cols, request, render))?], String::new(), None)
+        }
+    })
+}
+
+/// Which database a change runs in.
+fn run_db(change: &Change) -> Option<String> {
+    match change {
+        Change::CreateDatabase { .. } | Change::DropDatabase { .. } => None,
+        Change::CreateTable { db, .. } => db.clone(),
+        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } => table.db.clone(),
+    }
+}
+
+pub async fn preview(app: &App, source_id: &str, change: &Change) -> AppResult<Preview> {
+    let src = app.sessions.get(source_id)?;
+    let (stmts, note, _) = statements(&src, change, Render::Readable).await?;
+    let count = match change {
+        Change::DeleteMatching { table, request } => {
+            let cols = src.columns(table).await?;
+            let c = crate::core::query::count(src.driver.dialect(), table, &cols, request);
+            let r = src.driver.fetch(table.db.as_deref(), &c.sql, &c.params).await?;
+            r.rows.first().and_then(|r| r.first()).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        }
+        Change::DeleteRows { rows, .. } => Some(rows.len() as u64),
+        _ => None,
+    };
+    Ok(Preview { sql: stmts.join("\n"), note, count })
+}
+
+pub async fn apply(app: &App, source_id: &str, change: &Change) -> AppResult<Applied> {
+    let src = app.sessions.get(source_id)?;
+    let (stmts, _, table) = statements(&src, change, Render::Run).await?;
+    if let Change::DropDatabase { name } = change {
+        src.driver.release_db(name).await; // Postgres can't drop a database it is connected to
+    }
+    let db = run_db(change);
+    let mut affected = 0;
+    for sql in &stmts {
+        match src.driver.run(db.as_deref(), sql.trim().trim_end_matches(';'), 0).await? {
+            QueryOutcome::Changed { affected: n, .. } => affected += n,
+            QueryOutcome::Rows { .. } => {}
+        }
+    }
+    src.forget_cached();
+    let note = if src.info.temporary_copy {
+        "Changed in the temporary copy only. Your file is not changed; export to keep it.".to_string()
+    } else {
+        String::new()
+    };
+    Ok(Applied { affected, table, note })
+}

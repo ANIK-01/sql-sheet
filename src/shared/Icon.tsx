@@ -29,11 +29,22 @@ const PATHS: Record<string, string> = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   filter: 'M4 5h16l-6.5 7.5V18l-3 2v-7.5z',
   plus: 'M12 5v14M5 12h14',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  tablePlus: 'M12 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6M4 10h16M10 4v16M18 15v6M15 18h6',
+  dbPlus: 'M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 6v6c0 1.7 3.1 3 7 3M19 6v5M5 12v6c0 1.7 3.1 3 7 3M18 15v6M15 18h6',
+  trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
+  eraser: 'M19 20H8.5l-4.2-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L12 20M17 13.4L10.6 7',
+  fileImport: 'M14 3v5h5M14 3H7a2 2 0 0 0-2 2v6M14 3l5 5v11a2 2 0 0 1-2 2h-5M2 16h8M7 13l3 3-3 3',
+  calendar: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16M8 15h2M14 15h2M8 18h2',
+  grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
 };
+
+/** Icons drawn as dots need a thicker line to show. */
+const DOTTED = new Set(['dots', 'grip']);
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
   return (
-    <svg className="ic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={`ic${DOTTED.has(name) ? ' dotted' : ''}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path d={PATHS[name] ?? ''} />
     </svg>
   );

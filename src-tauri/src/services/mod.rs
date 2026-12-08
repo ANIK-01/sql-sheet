@@ -5,11 +5,15 @@
 //! - `query`:   the SQL editor
 //! - `export`:  CSV / XLSX of a table, a query result or a whole database
 //! - `edit`:    add a row (with the INSERT shown first)
+//! - `change`:  create and delete databases and tables, delete rows (SQL shown first)
+//! - `import_sql`: run a .sql file in a database, statement by statement
 
 pub mod browse;
+pub mod change;
 pub mod connect;
 pub mod edit;
 pub mod export;
+pub mod import_sql;
 pub mod query;
 
 use crate::core::{ColumnFilter, PageRequest, TableRef};

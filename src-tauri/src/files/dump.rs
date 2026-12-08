@@ -50,9 +50,32 @@ pub fn detect(head: &[u8]) -> DumpDialect {
 pub trait DumpSink {
     fn table(&mut self, name: &str, columns: Vec<String>, types: Vec<String>) -> AppResult<()>;
     fn rows(&mut self, name: &str, columns: Option<Vec<String>>, rows: Vec<Row>) -> AppResult<()>;
+    /// Sees each whole statement first. Returning true takes it as it is (running a file
+    /// against a database); false lets the reader parse it (CREATE, INSERT, COPY).
+    fn raw(&mut self, _statement: &[u8]) -> AppResult<bool> {
+        Ok(false)
+    }
 }
 
 // ---------- small parsing helpers ----------
+
+/// True while `stmt` is a CREATE TRIGGER whose BEGIN has not reached its END yet.
+fn inside_trigger_body(stmt: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(&stmt[..stmt.len().min(400)]).to_ascii_uppercase();
+    let mut words = text.split_whitespace();
+    if words.next() != Some("CREATE") {
+        return false;
+    }
+    let second = words.next().unwrap_or("");
+    let is_trigger = second == "TRIGGER" || ((second == "TEMP" || second == "TEMPORARY") && words.next() == Some("TRIGGER"));
+    if !is_trigger {
+        return false;
+    }
+    let all = String::from_utf8_lossy(stmt).to_ascii_uppercase();
+    let has_begin = all.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == "BEGIN");
+    let ends = all.trim_end().rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').next() == Some("END");
+    has_begin && !ends
+}
 
 fn is_ws(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
@@ -516,6 +539,10 @@ pub struct DumpReader<'s> {
     pub rows_seen: u64,
     ended: bool,
     first: bool,
+    /// What ends a statement: ";" unless a MySQL `DELIMITER` line changed it.
+    delim: Vec<u8>,
+    /// Running the file as it is: keep MySQL /*! version comments, keep COPY table names whole.
+    exec: bool,
 }
 
 const LOOKAHEAD: usize = 64;
@@ -539,7 +566,15 @@ impl<'s> DumpReader<'s> {
             rows_seen: 0,
             ended: false,
             first: true,
+            delim: b";".to_vec(),
+            exec: false,
         }
+    }
+
+    /// For running the file against a database rather than reading its data.
+    pub fn executing(mut self) -> Self {
+        self.exec = true;
+        self
     }
 
     pub fn push(&mut self, mut chunk: &[u8]) -> AppResult<()> {
@@ -655,8 +690,31 @@ impl<'s> DumpReader<'s> {
 
             if self.start.is_none() {
                 let c = self.buf[i];
-                if is_ws(c) || c == b';' {
+                if is_ws(c) || (c == b';' && self.delim == b";") {
                     i += 1;
+                    continue;
+                }
+                if self.delim != b";" && self.buf[i..].starts_with(&self.delim) {
+                    i += self.delim.len();
+                    continue;
+                }
+                // a line the client reads, not the server: psql's \connect, \restrict …, or
+                // mysql's DELIMITER, which changes what ends a statement
+                let at_delimiter = bs && self.buf.len() >= i + 10 && self.buf[i..i + 10].eq_ignore_ascii_case(b"DELIMITER ");
+                if c == b'\\' || at_delimiter {
+                    let Some(k) = memchr(b'\n', &self.buf[i..]) else {
+                        if self.ended {
+                            i = n;
+                        }
+                        break;
+                    };
+                    if at_delimiter {
+                        let line = String::from_utf8_lossy(&self.buf[i + 10..i + k]).trim().to_string();
+                        if let Some(d) = line.split_whitespace().next() {
+                            self.delim = d.as_bytes().to_vec();
+                        }
+                    }
+                    i += k + 1;
                     continue;
                 }
                 let next = self.buf.get(i + 1).copied();
@@ -674,7 +732,8 @@ impl<'s> DumpReader<'s> {
                         }
                     }
                 }
-                if c == b'/' && next == Some(b'*') {
+                // MySQL runs /*!40101 … */ as SQL: keep it when running the file
+                if c == b'/' && next == Some(b'*') && !(self.exec && self.buf.get(i + 2) == Some(&b'!')) {
                     match memmem::find(&self.buf[i + 2..], b"*/") {
                         Some(k) => {
                             i += 2 + k + 2;
@@ -692,12 +751,21 @@ impl<'s> DumpReader<'s> {
             }
 
             // jump to the next character that matters inside a statement
-            let Some(k) = self.buf[i..limit].iter().position(|b| matches!(b, b'\'' | b'"' | b'`' | b';' | b'-' | b'/' | b'$' | b'#')) else {
+            let d0 = self.delim[0];
+            let Some(k) = self.buf[i..limit].iter().position(|b| matches!(b, b'\'' | b'"' | b'`' | b';' | b'-' | b'/' | b'$' | b'#') || *b == d0) else {
                 i = limit;
                 break;
             };
             i += k;
             let c = self.buf[i];
+            if self.delim != b";" && self.buf[i..].starts_with(&self.delim) {
+                // a custom DELIMITER ends the statement
+                let st = self.start.take().unwrap_or(i);
+                let stmt = self.buf[st..i].to_vec();
+                i += self.delim.len();
+                self.statement(&stmt)?;
+                continue;
+            }
             match c {
                 b'\'' => {
                     self.quote = Some(b'\'');
@@ -757,6 +825,10 @@ impl<'s> DumpReader<'s> {
                     i += 1;
                 }
                 b'#' => i += 1,
+                b';' if self.delim != b";" => i += 1,
+                _ if c != b';' => i += 1,
+                // SQLite triggers have ';' inside BEGIN … END and no DELIMITER: keep going to END;
+                b';' if !bs && !pg && self.start.is_some_and(|st| inside_trigger_body(&self.buf[st..i])) => i += 1,
                 _ => {
                     // ';' ends the statement
                     let st = self.start.take().unwrap_or(i);
@@ -795,6 +867,9 @@ impl<'s> DumpReader<'s> {
             return Ok(());
         }
         self.statements += 1;
+        if self.sink.raw(trimmed)? {
+            return Ok(());
+        }
         let dialect = self.dialect.unwrap_or(DumpDialect::Sqlite);
         let (head, _) = next_word(trimmed, 0);
         match head.as_str() {
@@ -820,7 +895,9 @@ impl<'s> DumpReader<'s> {
                     return Ok(());
                 }
                 let cols = rest.trim_start().strip_prefix('(').and_then(|r| r.split_once(')')).map(|(list, _)| list.split(',').map(unquote_ident).collect());
-                self.copy = Some((table_key(&name), cols));
+                // running the file keeps the name as written (pg_dump empties search_path)
+                let key = if self.exec { String::from_utf8_lossy(&trimmed[4..end]).trim().to_string() } else { table_key(&name) };
+                self.copy = Some((key, cols));
                 self.mode = Mode::CopySkipLine;
             }
             _ => self.skipped += 1,

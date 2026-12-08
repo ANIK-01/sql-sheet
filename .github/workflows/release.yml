@@ -44,15 +44,25 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # signs the update files; the app only installs updates signed with this key
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: 'SQL Sheet ${{ github.ref_type == ''tag'' && github.ref_name || ''v__VERSION__'' }}'
           releaseBody: |
+            ## What's new
+            - _Write the changes here before you publish this draft._
+
             ## Download
             - **Windows:** `SQL Sheet_*_x64-setup.exe` (installer) or `.msi`
             - **macOS:** `.dmg` (Apple Silicon and Intel)
             - **Linux:** `.AppImage` or `.deb`
 
-            Not code-signed yet: on Windows click **More info → Run anyway**; on macOS right-click → **Open**.
+            Already installed? SQL Sheet shows **Update now** by itself, or click the version number at the bottom right.
+
+            Not code-signed yet: on Windows click **More info → Run anyway**. On macOS, if it says the app is damaged, run `xattr -cr "/Applications/SQL Sheet.app"` once.
           releaseDraft: true
-          args: ${{ matrix.args }}
+          # also builds the signed update files and latest.json that the app checks
+          includeUpdaterJson: true
+          args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}

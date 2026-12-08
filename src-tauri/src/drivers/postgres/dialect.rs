@@ -1,5 +1,5 @@
 use crate::core::dialect::{quote_with, Dialect};
-use crate::core::TableRef;
+use crate::core::{DatabaseOptions, TableRef};
 
 pub struct PgDialect;
 
@@ -28,6 +28,26 @@ impl Dialect for PgDialect {
         let t = type_name.trim();
         let text_like = t.is_empty() || t == "text" || t.starts_with("character") || t.starts_with("varchar") || t == "name";
         if text_like { literal } else { format!("CAST({literal} AS {t})") }
+    }
+    fn new_table(&self, db: Option<&str>, name: &str) -> TableRef {
+        TableRef { db: db.filter(|d| !d.is_empty()).map(String::from), schema: Some("public".into()), name: name.to_string() }
+    }
+    fn delete_first(&self, table_sql: &str, where_sql: &str) -> String {
+        format!("DELETE FROM {table_sql} WHERE ctid IN (SELECT ctid FROM {table_sql} WHERE {where_sql} LIMIT 1)")
+    }
+    fn create_database(&self, name: &str, o: &DatabaseOptions) -> Option<String> {
+        let mut sql = format!("CREATE DATABASE {}", self.quote(name));
+        if !o.encoding.is_empty() {
+            // template0 lets any encoding be chosen, whatever template1 uses
+            sql.push_str(&format!(" ENCODING '{}' TEMPLATE template0", o.encoding));
+        }
+        if !o.owner.is_empty() {
+            sql.push_str(&format!(" OWNER {}", self.quote(&o.owner)));
+        }
+        Some(sql)
+    }
+    fn system_databases(&self) -> &'static [&'static str] {
+        &["postgres", "template0", "template1"]
     }
     fn like(&self) -> &'static str {
         "ILIKE"

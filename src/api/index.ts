@@ -2,7 +2,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from './client';
 import type {
-  CellValue, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
+  CellValue, Change, SqlFileInfo, SqlImportResult, ChangeApplied, ChangePreview, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
   SavedConnection, Settings, SourceInfo, TableInfo, TableRef, Target,
 } from './types';
 
@@ -30,6 +30,14 @@ export const api = {
       return call<SourceInfo>('open_file', { path, importId, onProgress: channel });
     },
     cancel: (importId: string) => call<void>('cancel_open_file', { importId }),
+    /** Size and kind of a .sql file, before running it in a database. */
+    inspectSql: (sourceId: string, path: string) => call<SqlFileInfo>('inspect_sql_file', { sourceId, path }),
+    /** Runs every statement of a .sql file in a database; cancel(importId) stops it. */
+    importSql: (sourceId: string, db: string | null, path: string, importId: string, onProgress: (p: Progress) => void) => {
+      const channel = new Channel<Progress>();
+      channel.onmessage = onProgress;
+      return call<SqlImportResult>('import_sql_file', { sourceId, db, path, importId, onProgress: channel });
+    },
     recent: () => call<RecentFile[]>('recent_files'),
   },
 
@@ -41,6 +49,11 @@ export const api = {
     /** The view (filters and sort) as SQL to copy. Query results also need the SQL that made them. */
     viewSql: (target: Target, request: PageRequest, query: { sourceId: string; sql: string } | null) =>
       call<string>('view_sql', { target, request, query }),
+  },
+
+  change: {
+    preview: (sourceId: string, change: Change) => call<ChangePreview>('preview_change', { sourceId, change }),
+    apply: (sourceId: string, change: Change) => call<ChangeApplied>('apply_change', { sourceId, change }),
   },
 
   edit: {

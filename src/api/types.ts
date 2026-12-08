@@ -168,3 +168,75 @@ export interface RecentFile {
   path: string;
   kind: string;
 }
+
+/** Options for CREATE DATABASE: MySQL reads charset and collation, Postgres encoding and owner. */
+export interface DatabaseOptions {
+  charset: string;
+  collation: string;
+  encoding: string;
+  owner: string;
+}
+
+export type ColumnDefault =
+  | { kind: 'none' }
+  | { kind: 'null' }
+  | { kind: 'now' }
+  | { kind: 'value'; value: string };
+
+/** One column in Create table. */
+export interface ColumnDef {
+  name: string;
+  typeName: string;
+  /** "120" or "10,2"; empty when the type takes none. */
+  length: string;
+  nullable: boolean;
+  primary: boolean;
+  auto: boolean;
+  default: ColumnDefault;
+}
+
+export interface TableDef {
+  name: string;
+  columns: ColumnDef[];
+}
+
+/** A change to databases, tables or rows: previewed as SQL first, then applied. */
+export type Change =
+  | { kind: 'createDatabase'; name: string; options: DatabaseOptions }
+  | { kind: 'dropDatabase'; name: string }
+  | { kind: 'createTable'; db: string | null; table: TableDef }
+  | { kind: 'dropTable'; table: TableRef }
+  | { kind: 'emptyTable'; table: TableRef }
+  | { kind: 'deleteRows'; table: TableRef; columns: string[]; rows: unknown[][] }
+  | { kind: 'deleteMatching'; table: TableRef; request: PageRequest };
+
+export interface ChangePreview {
+  sql: string;
+  /** How rows are found, for deletes. */
+  note: string;
+  /** Rows that will be affected, where known first. */
+  count: number | null;
+}
+
+export interface ChangeApplied {
+  affected: number;
+  /** The table it created, so it can be opened. */
+  table: TableRef | null;
+  note: string;
+}
+
+/** A .sql file before it is run in a database. */
+export interface SqlFileInfo {
+  size: number;
+  /** "MySQL / MariaDB", "PostgreSQL" or "SQLite". */
+  dialect: string;
+  /** Set when the file seems written for another kind of database. */
+  warning: string;
+}
+
+export interface SqlImportResult {
+  statements: number;
+  rows: number;
+  seconds: number;
+  note: string;
+}
