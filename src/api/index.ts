@@ -7,6 +7,9 @@ import type {
 } from './types';
 
 export * from './types';
+
+/** What an export reads: the grid's filters and sort, or only the ticked rows of one page. */
+type ExportView = Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnFilters'> & { pick?: { offset: number; limit: number; rows: number[] } };
 export { updates } from './updates';
 export type { Update } from './updates';
 
@@ -67,11 +70,11 @@ export const api = {
   },
 
   export: {
-    view: (target: Target, view: Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnFilters'>, path: string, name: string) =>
+    view: (target: Target, view: ExportView, path: string, name: string) =>
       call<ExportInfo>('export_view', { target, view, path, name }),
     database: (sourceId: string, db: string, path: string) => call<ExportInfo>('export_database', { sourceId, db, path }),
     /** The rows on view as INSERT statements; a query result is written for its source's database. */
-    viewSql: (sourceId: string, target: Target, view: Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnFilters'>, path: string, name: string) =>
+    viewSql: (sourceId: string, target: Target, view: ExportView, path: string, name: string) =>
       call<ExportInfo>('export_view_sql', { sourceId, target, view, path, name }),
     /** How one table is rebuilt in a SQL dump. */
     dumpPreview: (sourceId: string, table: TableRef, drop: boolean) => call<string>('dump_preview', { sourceId, table, drop }),

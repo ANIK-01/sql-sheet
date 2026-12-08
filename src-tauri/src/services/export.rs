@@ -15,8 +15,13 @@ pub struct ExportInfo {
     pub tables: usize,
 }
 
-/// Starts reading every row of a table or result (filtered and sorted like the grid).
+/// Starts reading every row of a table or result (filtered and sorted like the grid), or
+/// only the ticked rows of one page.
 pub(super) async fn open_stream(app: &App, target: &Target, view: &View) -> AppResult<RowStream> {
+    if let Some(pick) = &view.pick {
+        let page = super::browse::page(app, target, &pick.page(view.request())).await?;
+        return Ok(RowStream::from_batches(page.columns, vec![pick.take(page.rows)]));
+    }
     match target {
         Target::Result { result_id } => {
             let t = app.sessions.result(result_id)?;

@@ -1,6 +1,6 @@
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { api } from '../../api';
-import { activeTab, fail, get, toast } from '../../state/store';
+import { activeTab, fail, get, toast, type Tab } from '../../state/store';
 import { fmt, safeName } from '../../shared/format';
 import { targetOf } from '../tabs/actions';
 
@@ -25,6 +25,23 @@ export async function exportView(format: 'csv' | 'xlsx' | 'sql') {
   toast('Exporting…');
   try {
     const r = format === 'sql' ? await api.export.viewSql(t.sourceId, target, t.view, path, safeName(name)) : await api.export.view(target, t.view, path, safeName(name));
+    toast(`Saved ${fmt(r.rows)} rows to ${r.path}`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Only the ticked rows of the page on screen, to CSV, XLSX or SQL INSERTs. */
+export async function exportPicked(t: Tab, format: 'csv' | 'xlsx' | 'sql') {
+  const target = targetOf(t);
+  const rows = get().selection[t.id] ?? [];
+  if (!target || !rows.length) return;
+  const name = t.kind === 'query' ? 'query_result' : t.title;
+  const path = await save({ title: `Export ${rows.length} row(s) as ${format.toUpperCase()}`, defaultPath: `${safeName(name)}_rows.${format}`, filters: [FILTERS[format]] }).catch(fail);
+  if (!path) return;
+  const view = { ...t.view, pick: { offset: t.view.offset, limit: t.view.limit, rows } };
+  try {
+    const r = format === 'sql' ? await api.export.viewSql(t.sourceId, target, view, path, safeName(name)) : await api.export.view(target, view, path, safeName(name));
     toast(`Saved ${fmt(r.rows)} rows to ${r.path}`);
   } catch (e) {
     fail(e);

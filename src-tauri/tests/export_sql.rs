@@ -290,3 +290,35 @@ async fn table_and_result_as_inserts_keep_filters_and_sort() {
     assert!(text.contains("INSERT INTO \"query_result\" (\"name\", \"twice\") VALUES\n('pen', 3"), "{text}");
     connect::close_all(&app).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ticked_rows_only() {
+    use sql_sheet_lib::services::{export, query, Pick, Target, View};
+    let app = app("pick");
+    let dir = app.temp_root.parent().unwrap().to_path_buf();
+    let a = dir.join("p.sqlite3");
+    rusqlite::Connection::open(&a)
+        .unwrap()
+        .execute_batch("CREATE TABLE n (id INTEGER PRIMARY KEY, label TEXT); WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 50) INSERT INTO n SELECT i, 'row ' || i FROM s;")
+        .unwrap();
+    let id = connect::open_file(&app, a.to_str().unwrap(), "o", |_| {}).await.unwrap().id;
+    // page 2 of 10 rows, sorted high first: rows 40..31; ticked the 1st and 4th → 40 and 37
+    let view = View { sort: Some("id".into()), desc: true, pick: Some(Pick { offset: 10, limit: 10, rows: vec![0, 3] }), ..Default::default() };
+    let table = Target::Table { source_id: id.clone(), table: TableRef { db: None, schema: None, name: "n".into() } };
+
+    let sql = dir.join("pick.sql");
+    let r = export_sql::export_inserts(&app, &id, &table, &view, sql.to_str().unwrap(), "n").await.unwrap();
+    assert_eq!(r.rows, 2);
+    assert!(std::fs::read_to_string(&sql).unwrap().ends_with("(40, 'row 40'),\n(37, 'row 37');\n"));
+
+    let csv = dir.join("pick.csv");
+    export::export_one(&app, &table, &view, csv.to_str().unwrap(), "n").await.unwrap();
+    assert_eq!(std::fs::read_to_string(&csv).unwrap(), "\u{feff}id,label\r\n40,row 40\r\n37,row 37\r\n");
+
+    let q = query::run(&app, &id, None, "SELECT label FROM n WHERE id <= 5").await.unwrap();
+    let result = Target::Result { result_id: q.result_id.unwrap() };
+    let view = View { pick: Some(Pick { offset: 0, limit: 100, rows: vec![1, 4] }), ..Default::default() };
+    export::export_one(&app, &result, &view, csv.to_str().unwrap(), "r").await.unwrap();
+    assert_eq!(std::fs::read_to_string(&csv).unwrap(), "\u{feff}label\r\nrow 2\r\nrow 5\r\n");
+    connect::close_all(&app).await;
+}

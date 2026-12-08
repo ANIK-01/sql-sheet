@@ -57,6 +57,29 @@ pub struct View {
     pub desc: bool,
     pub filter: String,
     pub column_filters: Vec<ColumnFilter>,
+    /// Export only these rows of one page (ticked in the grid).
+    pub pick: Option<Pick>,
+}
+
+/// Ticked rows: indexes into the page at `offset` with `limit` rows.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Pick {
+    pub offset: u64,
+    pub limit: u64,
+    pub rows: Vec<usize>,
+}
+
+impl Pick {
+    /// The ticked rows of a page, in page order.
+    pub fn take(&self, rows: Vec<crate::core::Row>) -> Vec<crate::core::Row> {
+        rows.into_iter().enumerate().filter(|(i, _)| self.rows.contains(i)).map(|(_, r)| r).collect()
+    }
+
+    /// The page request the rows were ticked on.
+    pub fn page(&self, req: PageRequest) -> PageRequest {
+        PageRequest { offset: self.offset, limit: self.limit, ..req }
+    }
 }
 
 impl View {

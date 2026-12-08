@@ -111,9 +111,16 @@ pub async fn export_inserts(app: &App, source_id: &str, target: &Target, view: &
             let ddl = src.driver.table_ddl(table).await.unwrap_or_default();
             let cols: Vec<Column> = cols.into_iter().filter(|c| !ddl.skip_columns.contains(&c.name)).collect();
             let (exprs, enc) = encodings(d, &cols);
-            let s = query::select_exprs(d, table, &cols, &exprs.join(", "), &view.request());
+            let mut s = query::select_exprs(d, table, &cols, &exprs.join(", "), &view.request());
             let (tx, rx) = tokio::sync::mpsc::channel(4);
-            src.driver.stream(table.db.as_deref(), &s.sql, &s.params, tx).await?;
+            if let Some(pick) = &view.pick {
+                // the ticked rows of the page they were ticked on
+                s.sql.push_str(&format!(" LIMIT {} OFFSET {}", pick.limit.max(1), pick.offset));
+                let page = src.driver.fetch(table.db.as_deref(), &s.sql, &s.params).await?;
+                let _ = tx.send(pick.take(page.rows)).await;
+            } else {
+                src.driver.stream(table.db.as_deref(), &s.sql, &s.params, tx).await?;
+            }
             let table_sql = d.dump_table(table);
             (src.driver.clone(), table_sql, cols.into_iter().map(|c| c.name).collect(), enc, rx)
         }

@@ -8,7 +8,7 @@ import { autoWidths, numericColumns } from './columns';
 import { Icon } from '../../shared/Icon';
 import { openFilterBox } from './filters';
 import { canAddRow } from '../edit/actions';
-import { clearPicked, setPicked, togglePicked } from './selection';
+import { canTick, clearPicked, setPicked, togglePicked } from './selection';
 import { useApp } from '../../state/store';
 
 const ROW = 26;
@@ -34,8 +34,9 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const numeric = useMemo(() => state?.numeric ?? (page ? numericColumns(page) : []), [page, state?.numeric]);
   const auto = useMemo(() => (page ? autoWidths(page) : []), [page]);
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
-  // tables (not views or results) can have rows ticked for deleting
-  const canPick = tab.kind === 'table' && canAddRow(tab);
+  // rows of tables, views and results can be ticked for export; table rows also for deleting
+  const canPick = canTick(tab);
+  const canDelete = canAddRow(tab);
   const picked = useApp((s) => s.selection[tab.id]);
   const pickedSet = useMemo(() => new Set(picked ?? []), [picked]);
   const lastPick = useRef<number | null>(null);
@@ -189,7 +190,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                       type="checkbox"
                       className="pick"
                       aria-label={`Tick row ${tab.view.offset + r + 1}`}
-                      title="Tick to delete (Shift+click ticks a range)"
+                      title={canDelete ? 'Tick to export or delete (Shift+click ticks a range)' : 'Tick to export (Shift+click ticks a range)'}
                       checked={pickedSet.has(r)}
                       onClick={(e) => {
                         e.stopPropagation();
