@@ -25,12 +25,23 @@ export interface DraftFk extends Omit<ForeignKeyInfo, never> {
   dropped: boolean;
 }
 
+/** Table name and MySQL options as edited (the next auto ID as typed). */
+export interface DraftOptions {
+  name: string;
+  engine: string;
+  collation: string;
+  autoIncrement: string;
+}
+
 interface Snapshot {
   columns: DraftColumn[];
   comment: string;
   indexes: DraftIndex[];
   fks: DraftFk[];
+  options: DraftOptions;
 }
+
+const optionsFromBase = (b: TableStructure, name: string): DraftOptions => ({ name, engine: b.options.engine, collation: b.options.collation, autoIncrement: b.options.autoIncrement == null ? '' : String(b.options.autoIncrement) });
 
 const fkFromBase = (f: ForeignKeyInfo): DraftFk => ({ ...f, key: `f:${f.name}`, orig: f, dropped: false });
 
@@ -52,6 +63,8 @@ export const indexChanged = (i: DraftIndex) =>
 /** Structure edits of one tab, kept until applied or discarded (also while the tab is hidden). */
 export interface Draft extends Snapshot {
   base: TableStructure;
+  /** The options as they are now. */
+  baseOptions: DraftOptions;
   /** Earlier states, for Undo (latest last). */
   history: Snapshot[];
 }
@@ -83,7 +96,7 @@ const put = (tabId: string, d: Draft | null) =>
 
 const draftOf = (tabId: string) => get().structureDrafts[tabId];
 
-const snap = (d: Draft): Snapshot => ({ columns: d.columns, comment: d.comment, indexes: d.indexes, fks: d.fks });
+const snap = (d: Draft): Snapshot => ({ columns: d.columns, comment: d.comment, indexes: d.indexes, fks: d.fks, options: d.options });
 
 /** Adds a foreign key, or changes one (same key). */
 export function saveFk(tabId: string, fk: DraftFk) {
@@ -132,8 +145,21 @@ export function undoIndex(tabId: string, key: string) {
 }
 
 /** Starts editing from the structure just read (replacing any edits). */
-export function resetDraft(tabId: string, base: TableStructure) {
-  put(tabId, { base, columns: base.columns.map(fromBase), comment: base.comment, indexes: base.indexes.map(indexFromBase), fks: base.foreignKeys.map(fkFromBase), history: [] });
+export function resetDraft(tabId: string, base: TableStructure, tableName?: string) {
+  const name = tableName ?? draftOf(tabId)?.baseOptions.name ?? '';
+  const options = optionsFromBase(base, name);
+  put(tabId, { base, baseOptions: options, options, columns: base.columns.map(fromBase), comment: base.comment, indexes: base.indexes.map(indexFromBase), fks: base.foreignKeys.map(fkFromBase), history: [] });
+}
+
+export function setOption(tabId: string, patch: Partial<DraftOptions>) {
+  const d = draftOf(tabId);
+  if (d) put(tabId, { ...d, options: { ...d.options, ...patch } });
+}
+
+export function undoOption(tabId: string, k: keyof DraftOptions) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  put(tabId, { ...d, options: { ...d.options, [k]: d.baseOptions[k] } });
 }
 
 /** Saves the current state for Undo; call before an edit starts (focus, toggle, add, remove). */
@@ -189,12 +215,12 @@ export function undoLast(tabId: string) {
   const target = same ? d.history[d.history.length - 2] : last;
   const history = d.history.slice(0, same ? -2 : -1);
   if (target) put(tabId, { ...d, ...target, history });
-  else resetDraft(tabId, d.base);
+  else resetDraft(tabId, d.base, d.baseOptions.name);
 }
 
 export function discard(tabId: string) {
   const d = draftOf(tabId);
-  if (d) resetDraft(tabId, d.base);
+  if (d) resetDraft(tabId, d.base, d.baseOptions.name);
 }
 
 /** The edits as ALTER operations, and how many changes they are (fields, added, removed). */
@@ -244,6 +270,17 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
   ops.push(...later, ...fkLater);
   if (d.comment !== d.base.comment) {
     ops.push({ kind: 'tableComment', comment: d.comment });
+    count++;
+  }
+  const o = d.options;
+  const b = d.baseOptions;
+  if (o.engine !== b.engine) ops.push({ kind: 'setEngine', engine: o.engine });
+  if (o.collation !== b.collation) ops.push({ kind: 'setCollation', collation: o.collation });
+  if (o.autoIncrement !== b.autoIncrement && /^\d+$/.test(o.autoIncrement)) ops.push({ kind: 'setAutoIncrement', value: Number(o.autoIncrement) });
+  count += (['engine', 'collation', 'autoIncrement'] as const).filter((k) => o[k] !== b[k]).length;
+  // the statements before a rename use the old name, so it goes last
+  if (o.name !== b.name) {
+    ops.push({ kind: 'renameTable', to: o.name });
     count++;
   }
   return { ops, count };

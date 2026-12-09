@@ -32,5 +32,5 @@ pub async fn structure(drv: &SqliteDriver, t: &TableRef) -> AppResult<TableStruc
     }
 
     let columns = cols.into_iter().map(|c| StructureColumn { extra: if c.auto { "auto".into() } else { String::new() }, comment: String::new(), default_sql: c.default.clone(), collation: String::new(), column: c }).collect();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment: String::new(), has_comments: false, caps: Default::default() })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment: String::new(), has_comments: false, caps: Default::default(), options: Default::default() })
 }

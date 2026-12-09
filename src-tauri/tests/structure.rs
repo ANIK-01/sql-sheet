@@ -69,6 +69,7 @@ async fn sqlite_structure() {
     let names: Vec<String> = d.structure(&t).await.unwrap().columns.into_iter().map(|c| c.column.name).collect();
     assert_eq!(names, ["id", "customer_id", "code", "amount", "note"]);
     indexes(&d, &t).await;
+    table_options(&d, &t, false).await;
     d.close().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -92,6 +93,7 @@ async fn mysql_structure() {
     edit(d.as_ref(), &t, "varchar(40)", true).await;
     indexes(d.as_ref(), &t).await;
     foreign_keys(d.as_ref(), &t).await;
+    table_options(d.as_ref(), &t, true).await;
     exec(d.as_ref(), None, "DROP DATABASE sqlsheet_st").await;
 }
 
@@ -117,6 +119,7 @@ async fn postgres_structure() {
     edit(d.as_ref(), &t, "character varying(40)", true).await;
     indexes(d.as_ref(), &t).await;
     foreign_keys(d.as_ref(), &t).await;
+    table_options(d.as_ref(), &t, false).await;
     d.release_db("sqlsheet_st").await;
     let _ = d.run(None, "DROP DATABASE sqlsheet_st WITH (FORCE)", 0).await;
 }
@@ -217,4 +220,38 @@ async fn foreign_keys(d: &dyn Driver, t: &TableRef) {
         d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap();
     }
     assert!(d.structure(t).await.unwrap().foreign_keys.is_empty());
+}
+
+/// Rename the table and back; MySQL also engine, collation and next ID.
+async fn table_options(d: &dyn Driver, t: &TableRef, mysql: bool) {
+    let dia = d.dialect();
+    let run = |sql: Vec<String>, db: Option<String>| async move {
+        for s in sql {
+            d.run(db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+        }
+    };
+    let before = d.structure(t).await.unwrap();
+    let mut ops = vec![];
+    if mysql {
+        assert!(!before.options.engines.is_empty() && !before.options.collations.is_empty() && !before.options.engine.is_empty());
+        ops.extend([
+            AlterOp::SetEngine { engine: "MyISAM".into() },
+            AlterOp::SetCollation { collation: "utf8mb4_unicode_ci".into() },
+            AlterOp::SetAutoIncrement { value: 500 },
+        ]);
+    }
+    ops.push(AlterOp::RenameTable { to: "orders2".into() });
+    run(dia.alter_table(t, &before, &ops).unwrap(), t.db.clone()).await;
+    let moved = TableRef { name: "orders2".into(), ..t.clone() };
+    let after = d.structure(&moved).await.unwrap();
+    assert_eq!(after.columns.len(), before.columns.len());
+    if mysql {
+        assert_eq!((after.options.engine.as_str(), after.options.collation.as_str(), after.options.auto_increment), ("MyISAM", "utf8mb4_unicode_ci", Some(500)));
+        assert!(dia.alter_table(&moved, &after, &[AlterOp::SetEngine { engine: "x; DROP TABLE y".into() }]).is_err(), "names only");
+    } else {
+        assert!(dia.alter_table(&moved, &after, &[AlterOp::SetEngine { engine: "InnoDB".into() }]).is_err());
+    }
+    assert!(dia.alter_table(&moved, &after, &[AlterOp::RenameTable { to: "a".into() }, AlterOp::TableComment { comment: String::new() }]).is_err(), "rename goes last");
+    run(dia.alter_table(&moved, &after, &[AlterOp::RenameTable { to: t.name.clone() }]).unwrap(), t.db.clone()).await;
+    assert_eq!(d.structure(t).await.unwrap().columns.len(), before.columns.len());
 }

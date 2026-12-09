@@ -238,6 +238,19 @@ pub struct TableStructure {
     pub has_comments: bool,
     /// What this database can change here.
     pub caps: StructureCaps,
+    /// MySQL table options (empty elsewhere).
+    pub options: TableOptions,
+}
+
+/// MySQL: engine, collation and the next AUTO_INCREMENT value, with the choices.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableOptions {
+    pub engine: String,
+    pub collation: String,
+    pub auto_increment: Option<u64>,
+    pub engines: Vec<String>,
+    pub collations: Vec<String>,
 }
 
 /// Structure edits a database supports (the editor hides the rest).
@@ -250,6 +263,8 @@ pub struct StructureCaps {
     pub fulltext: bool,
     /// Add or remove foreign keys of an existing table.
     pub foreign_keys: bool,
+    /// Engine, collation and next auto ID (MySQL).
+    pub table_options: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -293,6 +308,12 @@ pub enum AlterOp {
     DropIndex { name: String },
     AddForeignKey { name: String, columns: Vec<String>, ref_table: String, ref_schema: String, ref_columns: Vec<String>, on_delete: String, on_update: String },
     DropForeignKey { name: String },
+    /// Runs last: the statements before it use the old name.
+    RenameTable { to: String },
+    SetEngine { engine: String },
+    /// Converts the table and its text columns.
+    SetCollation { collation: String },
+    SetAutoIncrement { value: u64 },
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

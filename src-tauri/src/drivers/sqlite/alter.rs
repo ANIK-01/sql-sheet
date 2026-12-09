@@ -42,6 +42,8 @@ pub fn alter_table(dia: &SqliteDialect, tref: &TableRef, t: &TableStructure, ops
                 });
             }
             AlterOp::AddForeignKey { .. } | AlterOp::DropForeignKey { .. } => return Err("SQLite can't add or remove foreign keys on an existing table.".into()),
+            AlterOp::RenameTable { to } => out.push(format!("ALTER TABLE {table} RENAME TO {};", d.quote(to))),
+            AlterOp::SetEngine { .. } | AlterOp::SetCollation { .. } | AlterOp::SetAutoIncrement { .. } => return Err("Engine, collation and next auto ID are MySQL table options.".into()),
             AlterOp::DropIndex { name } => {
                 let i = index(t, name)?;
                 if i.primary || i.name.starts_with("sqlite_autoindex") {

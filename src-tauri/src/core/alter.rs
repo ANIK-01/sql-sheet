@@ -77,7 +77,15 @@ pub fn check_all(t: &TableStructure, ops: &[AlterOp]) -> Check<()> {
                     return Err(format!("No foreign key named {name}. Refresh and try again."));
                 }
             }
-            AlterOp::TableComment { .. } => {}
+            AlterOp::RenameTable { to } => {
+                if to.trim().is_empty() || to != to.trim() {
+                    return Err("Enter the new table name (no spaces at the ends).".into());
+                }
+            }
+            AlterOp::SetEngine { engine: v } | AlterOp::SetCollation { collation: v } => {
+                word(v)?;
+            }
+            AlterOp::TableComment { .. } | AlterOp::SetAutoIncrement { .. } => {}
         }
     }
     let mut sorted = names.clone();
@@ -88,7 +96,19 @@ pub fn check_all(t: &TableStructure, ops: &[AlterOp]) -> Check<()> {
     if names.is_empty() {
         return Err("A table needs at least one column.".into());
     }
+    if ops.iter().position(|o| matches!(o, AlterOp::RenameTable { .. })).is_some_and(|i| i != ops.len() - 1) {
+        return Err("Renaming the table must be the last change.".into());
+    }
     Ok(())
+}
+
+/// An engine or collation name: letters, digits and underscores only (it goes into SQL as is).
+pub fn word(v: &str) -> Check<&str> {
+    if !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        Ok(v)
+    } else {
+        Err(format!("{v:?} isn't a valid name."))
+    }
 }
 
 /// Text types can carry a collation; others can't.

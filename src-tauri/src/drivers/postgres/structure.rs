@@ -98,7 +98,7 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
 
     let comment = drv.fetch(db, &format!("SELECT COALESCE(obj_description({reg}, 'pg_class'), '')"), &[]).await?;
     let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: false, foreign_keys: true } })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: false, foreign_keys: true, table_options: false }, options: Default::default() })
 }
 
 /// pg_constraint's one-letter action as SQL.

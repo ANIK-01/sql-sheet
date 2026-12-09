@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type IndexType } from '../../api';
-import { set, useApp, type Tab } from '../../state/store';
+import { patchTab, set, useApp, type Tab } from '../../state/store';
 import { Icon } from '../../shared/Icon';
 import { loadPage } from '../tabs/actions';
-import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, remember, saveFk, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
+import { loadTables } from '../explorer/actions';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, remember, saveFk, setOption, undoOption, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
 import { IndexDialog } from './IndexDialog';
 import { ACTIONS, ForeignKeyDialog } from './ForeignKeyDialog';
 import { ModeSwitch } from './ModeSwitch';
@@ -31,7 +32,7 @@ export function StructureView({ tab }: { tab: Tab }) {
     setError('');
     try {
       await api.browse.refresh(tab.sourceId).catch(() => undefined);
-      resetDraft(tab.id, await api.structure.get(tab.sourceId, tab.table!));
+      resetDraft(tab.id, await api.structure.get(tab.sourceId, tab.table!), tab.table!.name);
     } catch (e) {
       setError(String((e as Error).message ?? e));
     } finally {
@@ -43,7 +44,7 @@ export function StructureView({ tab }: { tab: Tab }) {
 
   const { ops, count } = changesOf(draft);
   const data = draft?.base;
-  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false };
+  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false, tableOptions: false };
   const hasPrimary = !!draft?.indexes.some((i) => i.type === 'primary' && !i.dropped);
   const indexTypes: IndexType[] = ['index', 'unique', ...(caps.fulltext ? ['fulltext' as const] : []), ...(caps.primaryKey && (!hasPrimary || (indexEdit !== 'new' && indexEdit?.type === 'primary')) ? ['primary' as const] : [])];
   const editable = !isView;
@@ -58,7 +59,17 @@ export function StructureView({ tab }: { tab: Tab }) {
         typeToConfirm: null,
         button: 'Apply',
         done: 'Structure changed',
-        after: () => { load(); loadPage(tab.id); },
+        after: async () => {
+          const renamed = draft && draft.options.name !== draft.baseOptions.name ? draft.options.name : null;
+          if (renamed) {
+            // the tab follows the table to its new name
+            const table = { ...tab.table!, name: renamed };
+            patchTab(tab.id, { table, title: tab.title.replace(/[^.]*$/, renamed) });
+            loadTables(tab.sourceId, tab.table!.db ?? 'main');
+            resetDraft(tab.id, await api.structure.get(tab.sourceId, table), renamed);
+          } else load();
+          loadPage(tab.id);
+        },
       },
     });
 
@@ -73,6 +84,23 @@ export function StructureView({ tab }: { tab: Tab }) {
     if (data.indexes.some((i) => !i.primary && i.unique && i.columns.length === 1 && i.columns[0] === name)) tags.push({ text: 'unique', kind: 'ix' });
     else if (data.indexes.some((i) => !i.primary && i.columns[0] === name)) tags.push({ text: 'index', kind: 'ix' });
     return tags;
+  };
+
+  /** A table option (name, engine, collation, next auto ID) with its own undo. */
+  const optionInput = (k: 'name' | 'engine' | 'collation' | 'autoIncrement', label: string, list?: string[], listId?: string) => {
+    if (!draft) return null;
+    const changed = draft.options[k] !== draft.baseOptions[k];
+    return (
+      <label className="st-opt">
+        <span className="muted small">{label}</span>
+        <span className={`st-cell${changed ? ' changed' : ''}`}>
+          <input className="st-in" value={draft.options[k]} list={listId} spellCheck={false} inputMode={k === 'autoIncrement' ? 'numeric' : undefined}
+            onFocus={() => remember(tab.id)} onChange={(e) => setOption(tab.id, { [k]: k === 'autoIncrement' ? e.target.value.replace(/\D/g, '') : e.target.value })} data-testid={`st-opt-${k}`} />
+          {changed && <button className="st-undo" title={`Undo: was ${draft.baseOptions[k] || 'empty'}`} onClick={() => undoOption(tab.id, k)}><Icon name="undo" /></button>}
+        </span>
+        {list && listId && <datalist id={listId}>{list.map((x) => <option key={x} value={x} />)}</datalist>}
+      </label>
+    );
   };
 
   /** An input that shows it changed and offers to put the old value back. */
@@ -125,6 +153,18 @@ export function StructureView({ tab }: { tab: Tab }) {
               <input className="st-in" value={draft.comment} placeholder="none" disabled={!editable} onFocus={() => remember(tab.id)} onChange={(e) => setTableComment(tab.id, e.target.value)} data-testid="st-table-comment" />
               {draft.comment !== data.comment && <button className="st-undo" title={`Undo: was ${data.comment || 'empty'}`} onClick={() => undoField(tab.id, '', 'tableComment')}><Icon name="undo" /></button>}
             </div>
+          </div>
+        )}
+        {draft && data && editable && (
+          <div className="st-opts" data-testid="structure-options">
+            {optionInput('name', 'Table name')}
+            {caps.tableOptions && (
+              <>
+                {optionInput('engine', 'Engine', data.options.engines, 'st-engines')}
+                {optionInput('collation', 'Collation', data.options.collations, 'st-collations')}
+                {optionInput('autoIncrement', 'Next auto ID')}
+              </>
+            )}
           </div>
         )}
         {draft && data && (

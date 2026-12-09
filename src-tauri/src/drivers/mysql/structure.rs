@@ -2,7 +2,7 @@
 
 use super::dialect::MySqlDialect;
 use super::MySqlDriver;
-use crate::core::{value, Dialect, Driver, ForeignKeyInfo, IndexInfo, StructureCaps, StructureColumn, TableRef, TableStructure};
+use crate::core::{value, Dialect, Driver, ForeignKeyInfo, IndexInfo, StructureCaps, StructureColumn, TableOptions, TableRef, TableStructure};
 use crate::error::AppResult;
 
 pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStructure> {
@@ -70,9 +70,17 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
         }
     }
 
-    let comment = drv.fetch(None, &format!("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE {filter}"), &[]).await?;
-    let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true, foreign_keys: true } })
+    let info = drv.fetch(None, &format!("SELECT TABLE_COMMENT, ENGINE, TABLE_COLLATION, AUTO_INCREMENT FROM information_schema.TABLES WHERE {filter}"), &[]).await?;
+    let comment = info.rows.first().map(|r| text(&r[0])).unwrap_or_default();
+    let list = |sql: &'static str| async move { drv.fetch(None, sql, &[]).await.map(|r| r.rows.iter().map(|x| text(&x[0])).collect::<Vec<_>>()).unwrap_or_default() };
+    let options = TableOptions {
+        engine: info.rows.first().map(|r| text(&r[1])).unwrap_or_default(),
+        collation: info.rows.first().map(|r| text(&r[2])).unwrap_or_default(),
+        auto_increment: info.rows.first().and_then(|r| text(&r[3]).parse().ok()),
+        engines: list("SELECT ENGINE FROM information_schema.ENGINES WHERE SUPPORT IN ('YES', 'DEFAULT') ORDER BY ENGINE").await,
+        collations: list("SELECT COLLATION_NAME FROM information_schema.COLLATIONS ORDER BY COLLATION_NAME").await,
+    };
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true, foreign_keys: true, table_options: true }, options })
 }
 
 /// The default as SQL. MariaDB already gives SQL (quoted text, NULL as "NULL"); MySQL gives

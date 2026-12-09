@@ -58,6 +58,13 @@ pub fn alter_table(d: &MySqlDialect, tref: &TableRef, t: &TableStructure, ops: &
                 AlterOp::AddForeignKey { name, columns, ref_table, ref_columns, on_delete, on_update, .. } => {
                     format!("ALTER TABLE {table} ADD CONSTRAINT {} {};", d.quote(name), foreign_key(d, columns, &d.quote(ref_table), ref_columns, on_delete, on_update))
                 }
+                AlterOp::RenameTable { to } => format!("ALTER TABLE {table} RENAME TO {};", d.table(&TableRef { name: to.clone(), ..tref.clone() })),
+                AlterOp::SetEngine { engine } => format!("ALTER TABLE {table} ENGINE = {engine};"),
+                AlterOp::SetCollation { collation } => {
+                    let charset = collation.split('_').next().unwrap_or(collation);
+                    format!("ALTER TABLE {table} CONVERT TO CHARACTER SET {charset} COLLATE {collation};")
+                }
+                AlterOp::SetAutoIncrement { value } => format!("ALTER TABLE {table} AUTO_INCREMENT = {value};"),
                 AlterOp::DropForeignKey { name } => format!("ALTER TABLE {table} DROP FOREIGN KEY {};", d.quote(name)),
                 AlterOp::DropIndex { name } => {
                     if index(t, name)?.primary {
