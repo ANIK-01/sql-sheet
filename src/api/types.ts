@@ -281,6 +281,8 @@ export interface ColumnSpec {
   nullable: boolean;
   defaultSql: string | null;
   comment: string;
+  /** Fills itself: auto increment (MySQL) or identity (Postgres). */
+  auto: boolean;
 }
 
 export type AlterOp =
@@ -307,7 +309,7 @@ export interface TableStructure {
   /** The database keeps comments (SQLite doesn't). */
   hasComments: boolean;
   /** What this database can change here. */
-  caps: { primaryKey: boolean; fulltext: boolean; foreignKeys: boolean; tableOptions: boolean; moveColumns: boolean };
+  caps: { primaryKey: boolean; fulltext: boolean; foreignKeys: boolean; tableOptions: boolean; moveColumns: boolean; auto: boolean };
   /** MySQL table options. */
   options: { engine: string; collation: string; autoIncrement: number | null; engines: string[]; collations: string[] };
 }

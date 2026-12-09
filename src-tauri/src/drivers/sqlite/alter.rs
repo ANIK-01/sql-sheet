@@ -14,7 +14,7 @@ pub fn alter_table(dia: &SqliteDialect, tref: &TableRef, t: &TableStructure, ops
         match op {
             AlterOp::Change { column, to } => {
                 let was = current(t, column)?;
-                if to.type_name.trim() != was.column.type_name || to.nullable != was.column.nullable || to.default_sql != was.default_sql {
+                if to.type_name.trim() != was.column.type_name || to.nullable != was.column.nullable || to.default_sql != was.default_sql || to.auto != crate::core::alter::is_auto(was) {
                     return Err(format!("SQLite can't change the type, NULL or default of {column}. Only renaming, adding and removing columns work here."));
                 }
                 if to.name != *column {
@@ -22,6 +22,9 @@ pub fn alter_table(dia: &SqliteDialect, tref: &TableRef, t: &TableStructure, ops
                 }
             }
             AlterOp::Add { to } => {
+                if to.auto {
+                    return Err("SQLite can't add a column that fills itself to an existing table.".into());
+                }
                 let mut sql = format!("ALTER TABLE {table} ADD COLUMN {} {}", d.quote(&to.name), to.type_name.trim());
                 if !to.nullable {
                     sql.push_str(" NOT NULL");

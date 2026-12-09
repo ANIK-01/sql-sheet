@@ -5,8 +5,11 @@ import { openMenu } from '../../shared/Menu';
 import { Icon } from '../../shared/Icon';
 import { loadPage } from '../tabs/actions';
 import { loadTables } from '../explorer/actions';
-import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, moveColumn, planMoves, remember, saveFk, setOption, undoOption, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, moveColumn, planMoves, remember, saveFk, setAuto, setOption, undoOption, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
 import { IndexDialog } from './IndexDialog';
+import { isAuto } from './draft';
+
+const isAutoCol = (c: DraftColumn) => !!c.orig && isAuto(c.orig);
 import { ACTIONS, ForeignKeyDialog } from './ForeignKeyDialog';
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
@@ -48,7 +51,7 @@ export function StructureView({ tab }: { tab: Tab }) {
   const editable = !isView;
   const { ops, count } = changesOf(draft);
   const data = draft?.base;
-  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false, tableOptions: false, moveColumns: false };
+  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false, tableOptions: false, moveColumns: false, auto: false };
   const canMove = editable && caps.moveColumns;
   const movedKeys = draft ? planMoves(draft).moved : new Set<string>();
   const rowMenu = (e: React.MouseEvent, c: DraftColumn, i: number) => {
@@ -121,7 +124,7 @@ export function StructureView({ tab }: { tab: Tab }) {
   };
 
   /** An input that shows it changed and offers to put the old value back. */
-  const cellInput = (c: DraftColumn, f: Exclude<Field, 'nullable'>, extra?: { mono?: boolean; list?: string; placeholder?: string }) => {
+  const cellInput = (c: DraftColumn, f: Exclude<Field, 'nullable' | 'auto'>, extra?: { mono?: boolean; list?: string; placeholder?: string }) => {
     const changed = fieldChanged(c, f);
     const value = f === 'defaultSql' ? c.defaultSql ?? '' : c[f];
     return (
@@ -132,7 +135,7 @@ export function StructureView({ tab }: { tab: Tab }) {
           list={extra?.list}
           placeholder={extra?.placeholder}
           spellCheck={false}
-          disabled={!editable || c.dropped}
+          disabled={!editable || c.dropped || (f === 'defaultSql' && c.auto)}
           onFocus={() => remember(tab.id)}
           onChange={(e) => editColumn(tab.id, c.key, { [f]: f === 'defaultSql' ? (e.target.value === '' ? null : e.target.value) : e.target.value })}
           data-testid={`st-${f}-${c.orig?.name ?? c.key}`}
@@ -190,6 +193,7 @@ export function StructureView({ tab }: { tab: Tab }) {
               <tr>
                 {canMove && <th className="st-grip" />}
                 <th>Column</th><th>Type</th><th>Null</th>
+                {caps.auto && <th title={driver === 'postgres' ? 'Identity: fills itself with the next number' : 'Auto increment: fills itself with the next number'}>Auto</th>}
                 <th title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
                 <th>Key</th>{data.hasComments && <th>Comment</th>}{editable && <th className="st-act" />}
               </tr>
@@ -216,8 +220,23 @@ export function StructureView({ tab }: { tab: Tab }) {
                       {fieldChanged(c, 'nullable') && <button className="st-undo" title={`Undo: was ${c.orig!.nullable ? 'NULL allowed' : 'NOT NULL'}`} onClick={() => undoField(tab.id, c.key, 'nullable')}><Icon name="undo" /></button>}
                     </div>
                   </td>
+                  {caps.auto && (
+                    <td>
+                      <div className={`st-cell${fieldChanged(c, 'auto') ? ' changed' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={c.auto}
+                          disabled={!editable || c.dropped || (!c.auto && !/int|serial/i.test(c.typeName))}
+                          title={/int|serial/i.test(c.typeName) ? (driver === 'postgres' ? 'Identity' : 'Auto increment') : 'Needs a whole-number type'}
+                          onChange={(e) => setAuto(tab.id, c.key, e.target.checked, driver === 'mysql')}
+                          data-testid={`st-auto-${c.orig?.name ?? c.key}`}
+                        />
+                        {fieldChanged(c, 'auto') && <button className="st-undo" title={`Undo: ${c.orig && isAutoCol(c) ? 'filled itself' : 'did not fill itself'}`} onClick={() => undoField(tab.id, c.key, 'auto')}><Icon name="undo" /></button>}
+                      </div>
+                    </td>
+                  )}
                   <td>
-                    {cellInput(c, 'defaultSql', { mono: true, placeholder: c.orig?.extra || 'none' })}
+                    {cellInput(c, 'defaultSql', { mono: true, placeholder: c.auto ? '' : c.orig && !/auto|identity|serial/i.test(c.orig.extra) ? c.orig.extra || 'none' : 'none' })}
                   </td>
                   <td>{c.orig ? keyOf(c.orig.name).map((k) => <span key={k.text} className={`st-key ${k.kind}`}>{k.text}</span>) : <span className="st-key new">new</span>}</td>
                   {data.hasComments && <td>{cellInput(c, 'comment', { placeholder: '' })}</td>}

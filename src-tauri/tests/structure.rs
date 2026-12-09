@@ -62,7 +62,7 @@ async fn sqlite_structure() {
     assert!(d.dialect().alter_table(&t, &before, &[AlterOp::Change { column: "code".into(), to: code }]).is_err());
     let mut total = spec(&before, "total");
     total.name = "amount".into();
-    let sql = d.dialect().alter_table(&t, &before, &[AlterOp::Change { column: "total".into(), to: total }, AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: "TEXT".into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } }]).unwrap();
+    let sql = d.dialect().alter_table(&t, &before, &[AlterOp::Change { column: "total".into(), to: total }, AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: "TEXT".into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new(), auto: false } }]).unwrap();
     for s in &sql {
         d.run(None, s.trim_end_matches(';'), 0).await.unwrap();
     }
@@ -95,6 +95,15 @@ async fn mysql_structure() {
     foreign_keys(d.as_ref(), &t).await;
     table_options(d.as_ref(), &t, true).await;
     move_columns(d.as_ref(), &t).await;
+    exec(d.as_ref(), None, "CREATE TABLE sqlsheet_st.autot (n INT NOT NULL, x INT)").await;
+    let a = TableRef { db: Some("sqlsheet_st".into()), schema: None, name: "autot".into() };
+    auto(d.as_ref(), &a).await;
+    let s = d.structure(&a).await.unwrap();
+    let mut n = spec(&s, "n");
+    n.auto = true;
+    let mut x = spec(&s, "x");
+    x.auto = true;
+    assert!(d.dialect().alter_table(&a, &s, &[AlterOp::Change { column: "n".into(), to: n }, AlterOp::Change { column: "x".into(), to: x }]).is_err(), "one per table on MySQL");
     exec(d.as_ref(), None, "DROP DATABASE sqlsheet_st").await;
 }
 
@@ -121,13 +130,15 @@ async fn postgres_structure() {
     indexes(d.as_ref(), &t).await;
     foreign_keys(d.as_ref(), &t).await;
     table_options(d.as_ref(), &t, false).await;
+    exec(d.as_ref(), db, "CREATE TABLE autot (n INT NOT NULL, x INT)").await;
+    auto(d.as_ref(), &TableRef { db: db.map(String::from), schema: Some("public".into()), name: "autot".into() }).await;
     d.release_db("sqlsheet_st").await;
     let _ = d.run(None, "DROP DATABASE sqlsheet_st WITH (FORCE)", 0).await;
 }
 
 fn spec(s: &TableStructure, name: &str) -> ColumnSpec {
     let c = s.columns.iter().find(|c| c.column.name == name).unwrap();
-    ColumnSpec { name: c.column.name.clone(), type_name: c.column.type_name.clone(), nullable: c.column.nullable, default_sql: c.default_sql.clone(), comment: c.comment.clone() }
+    ColumnSpec { name: c.column.name.clone(), type_name: c.column.type_name.clone(), nullable: c.column.nullable, default_sql: c.default_sql.clone(), comment: c.comment.clone(), auto: sql_sheet_lib::core::alter::is_auto(c) }
 }
 
 /// Rename, change type/NULL/default/comment, add and drop columns, table comment; then read back.
@@ -144,7 +155,7 @@ async fn edit(d: &dyn Driver, t: &TableRef, text_type: &str, comments: bool) {
     let ops = vec![
         AlterOp::Change { column: "total".into(), to: total },
         AlterOp::Change { column: "code".into(), to: code },
-        AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: text_type.into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } },
+        AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: text_type.into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new(), auto: false } },
     ];
     let ops: Vec<AlterOp> = if comments { ops.into_iter().chain([AlterOp::TableComment { comment: "Renamed".into() }]).collect() } else { ops };
     let sql = dia.alter_table(t, &before, &ops).unwrap();
@@ -277,4 +288,34 @@ async fn move_columns(d: &dyn Driver, t: &TableRef) {
         d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap();
     }
     assert_eq!(names(&d.structure(t).await.unwrap()), names(&before), "back where it was");
+}
+
+/// Switch a column to fill itself (auto increment / identity) and back; new rows continue after
+/// the highest value already there.
+async fn auto(d: &dyn Driver, t: &TableRef) {
+    let dia = d.dialect();
+    let table = dia.table(t);
+    let db = t.db.as_deref();
+    d.run(db, &format!("INSERT INTO {table} (n, x) VALUES (5, 1)"), 0).await.unwrap();
+    let before = d.structure(t).await.unwrap();
+    let mut n = spec(&before, "n");
+    n.auto = true;
+    for s in dia.alter_table(t, &before, &[AlterOp::Change { column: "n".into(), to: n }]).unwrap() {
+        d.run(db, s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+    }
+    let after = d.structure(t).await.unwrap();
+    assert!(sql_sheet_lib::core::alter::is_auto(&after.columns[0]), "{:?}", after.columns[0].extra);
+    d.run(db, &format!("INSERT INTO {table} (x) VALUES (2)"), 0).await.unwrap();
+    let max = d.fetch(db, &format!("SELECT MAX(n) FROM {table}"), &[]).await.unwrap();
+    assert_eq!(sql_sheet_lib::core::value::to_text(&max.rows[0][0]), "6");
+    let mut x = spec(&after, "x");
+    x.auto = true;
+    let both = dia.alter_table(t, &after, &[AlterOp::Change { column: "x".into(), to: x }]);
+    let mut off = spec(&after, "n");
+    off.auto = false;
+    for s in dia.alter_table(t, &after, &[AlterOp::Change { column: "n".into(), to: off }]).unwrap() {
+        d.run(db, s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+    }
+    assert!(!sql_sheet_lib::core::alter::is_auto(&d.structure(t).await.unwrap().columns[0]));
+    both.map(|_| ()).unwrap_or(())
 }

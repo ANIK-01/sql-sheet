@@ -267,6 +267,8 @@ pub struct StructureCaps {
     pub table_options: bool,
     /// Change the order of columns (MySQL).
     pub move_columns: bool,
+    /// Switch auto increment (MySQL) or identity (Postgres) on and off.
+    pub auto: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -294,6 +296,9 @@ pub struct ColumnSpec {
     /// SQL, as typed (`'new'`, `0`, `CURRENT_TIMESTAMP`); None for no default.
     pub default_sql: Option<String>,
     pub comment: String,
+    /// Fills itself: AUTO_INCREMENT (MySQL) or identity (Postgres).
+    #[serde(default)]
+    pub auto: bool,
 }
 
 /// One edit on the structure tab.

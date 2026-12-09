@@ -69,8 +69,11 @@ export interface Draft extends Snapshot {
   history: Snapshot[];
 }
 
-export type Field = 'name' | 'typeName' | 'nullable' | 'defaultSql' | 'comment';
-export const FIELDS: Field[] = ['name', 'typeName', 'nullable', 'defaultSql', 'comment'];
+export type Field = 'name' | 'typeName' | 'nullable' | 'defaultSql' | 'comment' | 'auto';
+export const FIELDS: Field[] = ['name', 'typeName', 'nullable', 'defaultSql', 'comment', 'auto'];
+
+/** The column fills itself now (auto increment, identity or serial). */
+export const isAuto = (c: StructureColumn) => /auto|identity|^serial$/i.test(c.extra);
 
 const fromBase = (c: StructureColumn): DraftColumn => ({
   key: `c:${c.name}`,
@@ -80,10 +83,23 @@ const fromBase = (c: StructureColumn): DraftColumn => ({
   nullable: c.nullable,
   defaultSql: c.defaultSql,
   comment: c.comment,
+  auto: isAuto(c),
   dropped: false,
 });
 
-const origValue = (c: DraftColumn, f: Field) => (c.orig ? (f === 'name' ? c.orig.name : c.orig[f]) : undefined);
+const origValue = (c: DraftColumn, f: Field) => (c.orig ? (f === 'name' ? c.orig.name : f === 'auto' ? isAuto(c.orig) : c.orig[f]) : undefined);
+
+/** Ticks or unticks "fills itself"; MySQL keeps one such column, so the others are unticked. */
+export function setAuto(tabId: string, key: string, on: boolean, onlyOne: boolean) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  put(tabId, {
+    ...d,
+    columns: d.columns.map((c) =>
+      c.key === key ? { ...c, auto: on, ...(on ? { defaultSql: null, nullable: false } : {}) } : on && onlyOne && c.auto ? { ...c, auto: false } : c,
+    ),
+  });
+}
 
 /** A field that differs from the table as it is. */
 export const fieldChanged = (c: DraftColumn, f: Field) => !!c.orig && !c.dropped && c[f] !== origValue(c, f);
@@ -185,7 +201,7 @@ export function addColumn(tabId: string) {
   remember(tabId);
   const d = draftOf(tabId)!;
   const n = d.columns.filter((c) => !c.orig).length + 1;
-  put(tabId, { ...d, columns: [...d.columns, { key: `new:${Date.now()}`, name: `new_column${n > 1 ? n : ''}`, typeName: '', nullable: true, defaultSql: null, comment: '', dropped: false }] });
+  put(tabId, { ...d, columns: [...d.columns, { key: `new:${Date.now()}`, name: `new_column${n > 1 ? n : ''}`, typeName: '', nullable: true, defaultSql: null, comment: '', auto: false, dropped: false }] });
 }
 
 /** Moves a column to another place in the list (dropped columns keep their place). */
@@ -217,7 +233,7 @@ export function planMoves(d: Draft): { ops: AlterOp[]; moved: Set<string> } {
     order.splice(i, 0, c.key);
     moved.add(c.key);
     const after = i === 0 ? null : live.find((x) => x.key === target[i - 1])!.name;
-    ops.push({ kind: 'moveColumn', column: c.orig?.name ?? null, to: { name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment }, after });
+    ops.push({ kind: 'moveColumn', column: c.orig?.name ?? null, to: { name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment, auto: c.auto }, after });
   }
   return { ops, moved };
 }
@@ -285,7 +301,7 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
     } else continue;
     count++;
   }
-  const spec = (c: DraftColumn): ColumnSpec => ({ name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment });
+  const spec = (c: DraftColumn): ColumnSpec => ({ name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment, auto: c.auto });
   for (const c of d.columns) {
     if (!c.orig) {
       ops.push({ kind: 'add', to: spec(c) });

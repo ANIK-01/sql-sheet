@@ -20,6 +20,9 @@ pub fn valid(s: &ColumnSpec) -> Check<()> {
     if s.type_name.trim().is_empty() {
         return Err(format!("Enter a type for {}.", s.name));
     }
+    if s.auto && s.default_sql.is_some() {
+        return Err(format!("{} fills itself, so it can't have a default too.", s.name));
+    }
     if s.default_sql.as_deref().is_some_and(|d| d.trim().is_empty()) {
         return Err(format!("The default of {} is empty: clear it for no default, or write it as SQL ('' for empty text).", s.name));
     }
@@ -152,4 +155,10 @@ pub fn rule(r: &str) -> Check<&str> {
 pub fn foreign_key(d: &dyn Dialect, columns: &[String], ref_table_sql: &str, ref_columns: &[String], on_delete: &str, on_update: &str) -> String {
     let list = |c: &[String]| c.iter().map(|x| d.quote(x)).collect::<Vec<_>>().join(", ");
     format!("FOREIGN KEY ({}) REFERENCES {ref_table_sql} ({}) ON DELETE {on_delete} ON UPDATE {on_update}", list(columns), list(ref_columns))
+}
+
+/// The column fills itself now (auto increment, identity or serial).
+pub fn is_auto(c: &StructureColumn) -> bool {
+    let e = c.extra.to_ascii_lowercase();
+    e.contains("auto") || e.contains("identity") || e == "serial"
 }
