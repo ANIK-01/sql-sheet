@@ -54,6 +54,7 @@ pub fn run() {
             commands::browse::list_databases,
             commands::browse::list_tables,
             commands::browse::get_page,
+            commands::browse::refresh_source,
             commands::browse::copy_page,
             commands::browse::view_sql,
             commands::edit::table_columns,

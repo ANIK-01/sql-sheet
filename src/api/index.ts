@@ -48,6 +48,8 @@ export const api = {
     databases: (sourceId: string) => call<string[]>('list_databases', { sourceId }),
     tables: (sourceId: string, db: string) => call<TableInfo[]>('list_tables', { sourceId, db }),
     page: (target: Target, request: PageRequest) => call<Page>('get_page', { target, request }),
+    /** Forgets cached columns and counts, so the next page reads the table fresh. */
+    refresh: (sourceId: string) => call<void>('refresh_source', { sourceId }),
     copyPage: (target: Target, request: PageRequest) => call<string>('copy_page', { target, request }),
     /** The view (filters and sort) as SQL to copy. Query results also need the SQL that made them. */
     viewSql: (target: Target, request: PageRequest, query: { sourceId: string; sql: string } | null) =>

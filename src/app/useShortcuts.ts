@@ -1,12 +1,18 @@
 import { useEffect } from 'react';
 import { activeTab, set, toast } from '../state/store';
 import { pickFiles } from '../features/files/actions';
-import { closeTab, openQueryTab } from '../features/tabs/actions';
+import { closeTab, openQueryTab, refreshTab } from '../features/tabs/actions';
 
-/** Ctrl+N connection · Ctrl+O open · Ctrl+T query · Ctrl+W close tab · Ctrl+F filter rows · Ctrl+K sidebar search */
+/** F5 refresh · Ctrl+N connection · Ctrl+O open · Ctrl+T query · Ctrl+W close tab · Ctrl+F filter rows · Ctrl+K sidebar search */
 export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F5' && !e.ctrlKey && !e.altKey) {
+        e.preventDefault(); // instead of reloading the whole app
+        const t = activeTab();
+        if (t && (t.kind === 'table' || t.kind === 'db')) refreshTab(t.id);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       const k = e.key.toLowerCase();
       const act: Record<string, () => void> = {
