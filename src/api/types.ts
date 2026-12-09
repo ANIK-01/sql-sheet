@@ -292,6 +292,7 @@ export type AlterOp =
   | { kind: 'dropIndex'; name: string }
   | { kind: 'addForeignKey'; name: string; columns: string[]; refTable: string; refSchema: string; refColumns: string[]; onDelete: string; onUpdate: string }
   | { kind: 'dropForeignKey'; name: string }
+  | { kind: 'moveColumn'; column: string | null; to: ColumnSpec; after: string | null }
   | { kind: 'renameTable'; to: string }
   | { kind: 'setEngine'; engine: string }
   | { kind: 'setCollation'; collation: string }
@@ -306,7 +307,7 @@ export interface TableStructure {
   /** The database keeps comments (SQLite doesn't). */
   hasComments: boolean;
   /** What this database can change here. */
-  caps: { primaryKey: boolean; fulltext: boolean; foreignKeys: boolean; tableOptions: boolean };
+  caps: { primaryKey: boolean; fulltext: boolean; foreignKeys: boolean; tableOptions: boolean; moveColumns: boolean };
   /** MySQL table options. */
   options: { engine: string; collation: string; autoIncrement: number | null; engines: string[]; collations: string[] };
 }

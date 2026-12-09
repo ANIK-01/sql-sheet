@@ -85,6 +85,12 @@ pub fn check_all(t: &TableStructure, ops: &[AlterOp]) -> Check<()> {
             AlterOp::SetEngine { engine: v } | AlterOp::SetCollation { collation: v } => {
                 word(v)?;
             }
+            AlterOp::MoveColumn { column, to, .. } => {
+                valid(to)?;
+                if let Some(c) = column {
+                    current(t, c)?;
+                }
+            }
             AlterOp::TableComment { .. } | AlterOp::SetAutoIncrement { .. } => {}
         }
     }

@@ -188,6 +188,40 @@ export function addColumn(tabId: string) {
   put(tabId, { ...d, columns: [...d.columns, { key: `new:${Date.now()}`, name: `new_column${n > 1 ? n : ''}`, typeName: '', nullable: true, defaultSql: null, comment: '', dropped: false }] });
 }
 
+/** Moves a column to another place in the list (dropped columns keep their place). */
+export function moveColumn(tabId: string, key: string, to: number) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  const from = d.columns.findIndex((c) => c.key === key);
+  if (from < 0 || to < 0 || to >= d.columns.length || from === to) return;
+  const columns = [...d.columns];
+  const [c] = columns.splice(from, 1);
+  columns.splice(to, 0, c);
+  put(tabId, { ...d, columns });
+}
+
+/** MODIFY … AFTER steps that turn the order the database will have into the order shown. */
+export function planMoves(d: Draft): { ops: AlterOp[]; moved: Set<string> } {
+  const moved = new Set<string>();
+  if (!d.base.caps.moveColumns) return { ops: [], moved };
+  const live = d.columns.filter((c) => !c.dropped);
+  const target = live.map((c) => c.key);
+  // after the column edits: existing columns in their old order, new ones added at the end
+  const order = d.base.columns.map((b) => live.find((c) => c.orig?.name === b.name)?.key).filter((k): k is string => !!k);
+  order.push(...live.filter((c) => !c.orig).map((c) => c.key));
+  const ops: AlterOp[] = [];
+  for (let i = 0; i < target.length; i++) {
+    if (order[i] === target[i]) continue;
+    const c = live.find((x) => x.key === target[i])!;
+    order.splice(order.indexOf(c.key), 1);
+    order.splice(i, 0, c.key);
+    moved.add(c.key);
+    const after = i === 0 ? null : live.find((x) => x.key === target[i - 1])!.name;
+    ops.push({ kind: 'moveColumn', column: c.orig?.name ?? null, to: { name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment }, after });
+  }
+  return { ops, moved };
+}
+
 /** Removes a column (or brings a removed one back); a new column just goes away. */
 export function toggleDrop(tabId: string, key: string) {
   remember(tabId);
@@ -267,6 +301,9 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
       }
     }
   }
+  const moves = planMoves(d);
+  ops.push(...moves.ops);
+  count += moves.ops.length;
   ops.push(...later, ...fkLater);
   if (d.comment !== d.base.comment) {
     ops.push({ kind: 'tableComment', comment: d.comment });

@@ -94,6 +94,7 @@ async fn mysql_structure() {
     indexes(d.as_ref(), &t).await;
     foreign_keys(d.as_ref(), &t).await;
     table_options(d.as_ref(), &t, true).await;
+    move_columns(d.as_ref(), &t).await;
     exec(d.as_ref(), None, "DROP DATABASE sqlsheet_st").await;
 }
 
@@ -254,4 +255,26 @@ async fn table_options(d: &dyn Driver, t: &TableRef, mysql: bool) {
     assert!(dia.alter_table(&moved, &after, &[AlterOp::RenameTable { to: "a".into() }, AlterOp::TableComment { comment: String::new() }]).is_err(), "rename goes last");
     run(dia.alter_table(&moved, &after, &[AlterOp::RenameTable { to: t.name.clone() }]).unwrap(), t.db.clone()).await;
     assert_eq!(d.structure(t).await.unwrap().columns.len(), before.columns.len());
+}
+
+/// MySQL: move a column first, then after another; everything else about it stays.
+async fn move_columns(d: &dyn Driver, t: &TableRef) {
+    let dia = d.dialect();
+    let names = |s: &TableStructure| s.columns.iter().map(|c| c.column.name.clone()).collect::<Vec<_>>();
+    let before = d.structure(t).await.unwrap();
+    let last = before.columns.last().unwrap().column.name.clone();
+    let spec_last = spec(&before, &last);
+    let ops = [AlterOp::MoveColumn { column: Some(last.clone()), to: spec_last.clone(), after: None }];
+    for s in dia.alter_table(t, &before, &ops).unwrap() {
+        d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+    }
+    let after = d.structure(t).await.unwrap();
+    assert_eq!(names(&after)[0], last);
+    let moved = after.columns.iter().find(|c| c.column.name == last).unwrap();
+    assert_eq!((moved.comment.as_str(), moved.default_sql.clone()), (spec_last.comment.as_str(), spec_last.default_sql.clone()), "only the place changes");
+    let ops = [AlterOp::MoveColumn { column: Some(last.clone()), to: spec(&after, &last), after: Some(before.columns[before.columns.len() - 2].column.name.clone()) }];
+    for s in dia.alter_table(t, &after, &ops).unwrap() {
+        d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap();
+    }
+    assert_eq!(names(&d.structure(t).await.unwrap()), names(&before), "back where it was");
 }

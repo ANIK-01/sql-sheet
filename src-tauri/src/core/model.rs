@@ -265,6 +265,8 @@ pub struct StructureCaps {
     pub foreign_keys: bool,
     /// Engine, collation and next auto ID (MySQL).
     pub table_options: bool,
+    /// Change the order of columns (MySQL).
+    pub move_columns: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -308,6 +310,9 @@ pub enum AlterOp {
     DropIndex { name: String },
     AddForeignKey { name: String, columns: Vec<String>, ref_table: String, ref_schema: String, ref_columns: Vec<String>, on_delete: String, on_update: String },
     DropForeignKey { name: String },
+    /// Puts a column after another, or first when `after` is None. `column` is its name before
+    /// these edits (None for a column added in the same batch); `to` is the column as edited.
+    MoveColumn { column: Option<String>, to: ColumnSpec, after: Option<String> },
     /// Runs last: the statements before it use the old name.
     RenameTable { to: String },
     SetEngine { engine: String },

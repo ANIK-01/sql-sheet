@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type IndexType } from '../../api';
-import { patchTab, set, useApp, type Tab } from '../../state/store';
+import { patchTab, set, useApp, type MenuItem, type Tab } from '../../state/store';
+import { openMenu } from '../../shared/Menu';
 import { Icon } from '../../shared/Icon';
 import { loadPage } from '../tabs/actions';
 import { loadTables } from '../explorer/actions';
-import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, remember, saveFk, setOption, undoOption, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, moveColumn, planMoves, remember, saveFk, setOption, undoOption, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
 import { IndexDialog } from './IndexDialog';
 import { ACTIONS, ForeignKeyDialog } from './ForeignKeyDialog';
 import { ModeSwitch } from './ModeSwitch';
@@ -25,6 +26,8 @@ export function StructureView({ tab }: { tab: Tab }) {
   const [preview, setPreview] = useState(false);
   const [indexEdit, setIndexEdit] = useState<DraftIndex | 'new' | null>(null);
   const [addFk, setAddFk] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null);
   const isView = useApp((s) => Object.values(s.sources[tab.sourceId]?.dbs ?? {}).flatMap((d) => d.tables ?? []).some((x) => x.kind === 'view' && x.table.name === tab.table?.name && (x.table.schema ?? null) === (tab.table?.schema ?? null)));
 
   const load = useCallback(async () => {
@@ -42,12 +45,26 @@ export function StructureView({ tab }: { tab: Tab }) {
   // keep edits made earlier (the tab may have been hidden); read the structure only the first time
   useEffect(() => { if (!draft) load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const editable = !isView;
   const { ops, count } = changesOf(draft);
   const data = draft?.base;
-  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false, tableOptions: false };
+  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false, tableOptions: false, moveColumns: false };
+  const canMove = editable && caps.moveColumns;
+  const movedKeys = draft ? planMoves(draft).moved : new Set<string>();
+  const rowMenu = (e: React.MouseEvent, c: DraftColumn, i: number) => {
+    if (!editable) return;
+    e.preventDefault();
+    const last = (draft?.columns.length ?? 1) - 1;
+    const items: MenuItem[] = [];
+    if (canMove && !c.dropped) {
+      if (i > 0) items.push({ label: 'Move to top', icon: 'toTop', onClick: () => moveColumn(tab.id, c.key, 0) }, { label: 'Move up', icon: 'chevUp', onClick: () => moveColumn(tab.id, c.key, i - 1) });
+      if (i < last) items.push({ label: 'Move down', icon: 'chevDown', onClick: () => moveColumn(tab.id, c.key, i + 1) }, { label: 'Move to bottom', icon: 'toBottom', onClick: () => moveColumn(tab.id, c.key, last) });
+    }
+    items.push({ label: c.dropped ? 'Undo remove' : 'Remove column', icon: c.dropped ? 'undo' : 'trash', divider: items.length > 0, onClick: () => toggleDrop(tab.id, c.key) });
+    openMenu(e, items);
+  };
   const hasPrimary = !!draft?.indexes.some((i) => i.type === 'primary' && !i.dropped);
   const indexTypes: IndexType[] = ['index', 'unique', ...(caps.fulltext ? ['fulltext' as const] : []), ...(caps.primaryKey && (!hasPrimary || (indexEdit !== 'new' && indexEdit?.type === 'primary')) ? ['primary' as const] : [])];
-  const editable = !isView;
 
   const apply = () =>
     set({
@@ -171,15 +188,27 @@ export function StructureView({ tab }: { tab: Tab }) {
           <table className="st-grid" data-testid="structure-columns">
             <thead>
               <tr>
+                {canMove && <th className="st-grip" />}
                 <th>Column</th><th>Type</th><th>Null</th>
                 <th title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
                 <th>Key</th>{data.hasComments && <th>Comment</th>}{editable && <th className="st-act" />}
               </tr>
             </thead>
             <tbody>
-              {draft.columns.map((c) => (
-                <tr key={c.key} className={c.dropped ? 'dropped' : !c.orig ? 'added' : ''}>
-                  <td>{cellInput(c, 'name')}</td>
+              {draft.columns.map((c, i) => (
+                <tr
+                  key={c.key}
+                  className={`${c.dropped ? 'dropped' : !c.orig ? 'added' : ''}${dropAt === i && dragKey && dragKey !== c.key ? ' drop-here' : ''}`}
+                  onContextMenu={(e) => rowMenu(e, c, i)}
+                  onDragOver={(e) => { if (dragKey) { e.preventDefault(); setDropAt(i); } }}
+                  onDrop={(e) => { e.preventDefault(); if (dragKey) moveColumn(tab.id, dragKey, i); setDragKey(null); setDropAt(null); }}
+                >
+                  {canMove && (
+                    <td className="st-grip" draggable={!c.dropped} onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.key); }} onDragEnd={() => { setDragKey(null); setDropAt(null); }} title="Drag to move, or right-click for Move up / down" data-testid={`st-grip-${c.orig?.name ?? c.key}`}>
+                      <Icon name="grip" />
+                    </td>
+                  )}
+                  <td>{cellInput(c, 'name')}{movedKeys.has(c.key) && <span className="st-moved">moved</span>}</td>
                   <td>{cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' })}</td>
                   <td>
                     <div className={`st-cell${fieldChanged(c, 'nullable') ? ' changed' : ''}`}>

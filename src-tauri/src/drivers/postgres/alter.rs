@@ -71,6 +71,7 @@ pub fn alter_table(dia: &PgDialect, tref: &TableRef, t: &TableStructure, ops: &[
                 out.push(format!("ALTER TABLE {table} ADD CONSTRAINT {} {};", d.quote(name), foreign_key(&d, columns, &target, ref_columns, on_delete, on_update)));
             }
             AlterOp::DropForeignKey { name } => out.push(format!("ALTER TABLE {table} DROP CONSTRAINT {};", d.quote(name))),
+            AlterOp::MoveColumn { .. } => return Err("This database can't change the order of columns.".into()),
             AlterOp::RenameTable { to } => out.push(format!("ALTER TABLE {table} RENAME TO {};", d.quote(to))),
             AlterOp::SetEngine { .. } | AlterOp::SetCollation { .. } | AlterOp::SetAutoIncrement { .. } => return Err("Engine, collation and next auto ID are MySQL table options.".into()),
             AlterOp::DropIndex { name } => {

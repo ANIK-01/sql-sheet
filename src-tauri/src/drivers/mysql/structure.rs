@@ -80,7 +80,7 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
         engines: list("SELECT ENGINE FROM information_schema.ENGINES WHERE SUPPORT IN ('YES', 'DEFAULT') ORDER BY ENGINE").await,
         collations: list("SELECT COLLATION_NAME FROM information_schema.COLLATIONS ORDER BY COLLATION_NAME").await,
     };
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true, foreign_keys: true, table_options: true }, options })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true, foreign_keys: true, table_options: true, move_columns: true }, options })
 }
 
 /// The default as SQL. MariaDB already gives SQL (quoted text, NULL as "NULL"); MySQL gives
