@@ -2,7 +2,7 @@
 //! `drivers/<name>/` folder and registering it in `drivers/mod.rs`; paging, sorting,
 //! filtering, export and the UI then work with it automatically.
 
-use super::{SchemaObject, TableDdl, Column, Dialect, Param, QueryOutcome, Row, Rows, TableInfo, TableRef};
+use super::{SchemaObject, TableDdl, TableStructure, Column, Dialect, Param, QueryOutcome, Row, Rows, TableInfo, TableRef};
 use crate::error::AppResult;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
@@ -55,6 +55,9 @@ pub trait Driver: Send + Sync {
     /// One connection for running a whole file of statements, so settings a file makes
     /// (SET FOREIGN_KEY_CHECKS=0, search_path, …) hold for every statement after them.
     async fn script(&self, db: Option<&str>) -> AppResult<Box<dyn Script + '_>>;
+
+    /// Columns with comments, indexes, foreign keys and the table comment.
+    async fn structure(&self, table: &TableRef) -> AppResult<TableStructure>;
 
     /// How to rebuild a table in a SQL dump: its CREATE TABLE and what goes after the data.
     async fn table_ddl(&self, table: &TableRef) -> AppResult<TableDdl>;

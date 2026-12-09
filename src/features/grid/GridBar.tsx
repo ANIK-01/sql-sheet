@@ -3,9 +3,10 @@ import { useApp, type Tab } from '../../state/store';
 import { fmt } from '../../shared/format';
 import { Icon } from '../../shared/Icon';
 import { useDebounced } from '../../shared/useDebounced';
-import { setView } from '../tabs/actions';
+import { refreshTab, setView } from '../tabs/actions';
 import { copyViewSql } from './filters';
 import { canAddRow } from '../edit/actions';
+import { ModeSwitch } from '../structure/ModeSwitch';
 import { set } from '../../state/store';
 
 const SIZES = [50, 100, 250, 500, 1000];
@@ -32,6 +33,7 @@ export function GridBar({ tab }: { tab: Tab }) {
 
   return (
     <div className="gridbar">
+      <ModeSwitch tab={tab} />
       {src && (
         <span className={`badge ${live ? 'live' : 'file'}`} title={src.info.note || undefined}>
           {live ? 'Live · ' : ''}{src.info.version}{src.info.viaSsh ? ' · SSH' : ''}
@@ -42,6 +44,11 @@ export function GridBar({ tab }: { tab: Tab }) {
         <input id="row-filter" type="search" placeholder={tab.kind === 'db' ? 'Filter tables' : 'Filter rows'} value={filter} onChange={(e) => setFilter(e.target.value)} />
       </label>
       <span className="spacer" />
+      {(tab.kind === 'table' || tab.kind === 'db') && (
+        <button className="icon" onClick={() => refreshTab(tab.id)} title="Refresh (F5): reload from the database, keeping filters and sort" data-testid="refresh-tab" disabled={state?.loading}>
+          <Icon name="refresh" />
+        </button>
+      )}
       {canAddRow(tab) && (
         <button onClick={() => set({ addRow: tab.id })} title="Add a row to this table" data-testid="add-row">
           <Icon name="plus" />Add row

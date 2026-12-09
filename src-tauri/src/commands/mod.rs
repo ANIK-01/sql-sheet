@@ -11,5 +11,6 @@ pub mod files;
 pub mod import_sql;
 pub mod query;
 pub mod settings;
+pub mod structure;
 
 pub type State<'a> = tauri::State<'a, crate::services::App>;

@@ -7,6 +7,7 @@
 //! - `query`:    paging, sorting, filtering and counting SQL, written once
 //! - `memtable`: in-memory rows (query results) with the same paging/sort/filter
 
+pub mod alter;
 pub mod change;
 pub mod dialect;
 pub mod driver;

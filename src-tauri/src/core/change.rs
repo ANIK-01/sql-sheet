@@ -172,15 +172,15 @@ fn cell_literal(d: &dyn Dialect, col: &Column, cell: &Cell, render: Render) -> O
     }
 }
 
-/// How chosen rows are found, shown in the confirm dialog.
-pub struct DeletePlan {
+/// Statements for chosen rows and how the rows are found (shown in the preview).
+pub struct RowPlan {
     pub statements: Vec<String>,
     pub how: String,
 }
 
 /// DELETE for rows picked in the grid. `names` are the page's columns, `rows` its values.
 /// With a primary key the rows are found by it; without one, by every value they hold.
-pub fn delete_rows(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[String], rows: &[Vec<Cell>], render: Render) -> Check<DeletePlan> {
+pub fn delete_rows(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[String], rows: &[Vec<Cell>], render: Render) -> Check<RowPlan> {
     if rows.is_empty() {
         return Err("Tick the rows to delete first.".into());
     }
@@ -210,43 +210,98 @@ pub fn delete_rows(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[Stri
                 .join("\n   OR ")
         };
         let names: Vec<&str> = pk.iter().map(|(c, _)| c.name.as_str()).collect();
-        return Ok(DeletePlan {
+        return Ok(RowPlan {
             statements: vec![format!("DELETE FROM {table}\nWHERE {cond};")],
             how: format!("Rows are found by the primary key {}.", names.join(", ")),
         });
     }
 
-    let matchable: Vec<(&Column, usize)> = cols.iter().filter(|c| !is_binary_type(&c.type_name)).filter_map(|c| at(&c.name).map(|i| (c, i))).collect();
+    let matchable = comparable(cols, &at);
     if matchable.is_empty() {
         return Err("This table has no primary key and no columns that can be compared.".into());
     }
-    let mut statements = Vec::new();
-    for r in rows {
-        let conds: Vec<String> = matchable
-            .iter()
-            .map(|(c, i)| {
-                let q = d.quote(&c.name);
-                let cell = r.get(*i).unwrap_or(&Cell::Null);
-                match cell_literal(d, c, cell, render) {
-                    None => format!("{q} IS NULL"),
-                    Some(l) if matches!(cell, Cell::Number(_) | Cell::Bool(_)) || (is_numeric_type(&c.type_name) && is_number(&to_text(cell))) => format!("{q} = {l}"),
-                    Some(_) => {
-                        // compare as text: the grid shows values as the database prints them
-                        let text = to_text(cell);
-                        let (e, l) = match render {
-                            Render::Readable => (d.as_text_readable(&q), d.readable_text(&text)),
-                            Render::Run => (d.as_text(&q), d.exec_text(&text)),
-                        };
-                        format!("{e} = {l}")
-                    }
-                }
-            })
-            .collect();
-        statements.push(format!("{};", d.delete_first(&table, &conds.join(" AND "))));
-    }
-    Ok(DeletePlan {
+    let statements = rows.iter().map(|r| format!("{};", d.delete_first(&table, &match_all(d, &matchable, r, render)))).collect();
+    Ok(RowPlan {
         statements,
         how: "This table has no primary key, so each row is found by all its values. If two rows are exactly alike, one of them is deleted.".into(),
+    })
+}
+
+/// Columns a row can be found by when it has no primary key (binary ones can't be compared).
+fn comparable<'a>(cols: &'a [Column], at: &dyn Fn(&str) -> Option<usize>) -> Vec<(&'a Column, usize)> {
+    cols.iter().filter(|c| !is_binary_type(&c.type_name)).filter_map(|c| at(&c.name).map(|i| (c, i))).collect()
+}
+
+/// WHERE for a row found by all its values.
+fn match_all(d: &dyn Dialect, matchable: &[(&Column, usize)], r: &[Cell], render: Render) -> String {
+    let conds: Vec<String> = matchable
+        .iter()
+        .map(|(c, i)| {
+            let q = d.quote(&c.name);
+            let cell = r.get(*i).unwrap_or(&Cell::Null);
+            match cell_literal(d, c, cell, render) {
+                None => format!("{q} IS NULL"),
+                Some(l) if matches!(cell, Cell::Number(_) | Cell::Bool(_)) || (is_numeric_type(&c.type_name) && is_number(&to_text(cell))) => format!("{q} = {l}"),
+                Some(_) => {
+                    // compare as text: the grid shows values as the database prints them
+                    let text = to_text(cell);
+                    let (e, l) = match render {
+                        Render::Readable => (d.as_text_readable(&q), d.readable_text(&text)),
+                        Render::Run => (d.as_text(&q), d.exec_text(&text)),
+                    };
+                    format!("{e} = {l}")
+                }
+            }
+        })
+        .collect();
+    conds.join(" AND ")
+}
+
+/// The value a cell gets, as SQL: NULL, a number, or text the database turns into the column's type.
+fn new_value(d: &dyn Dialect, col: &Column, value: Option<&str>, render: Render) -> String {
+    match value {
+        None => "NULL".into(),
+        Some(v) if is_numeric_type(&col.type_name) && is_number(v) => v.trim().to_string(),
+        Some(v) => match render {
+            Render::Readable => d.readable_text(v),
+            Render::Run => d.typed(d.exec_text(v), &col.type_name),
+        },
+    }
+}
+
+/// UPDATE of one cell edited in its popup. `names`/`row` are the page's columns and the row's
+/// values as shown; the row is found by its primary key, or by all its values without one.
+pub fn update_cell(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[String], row: &[Cell], column: &str, value: Option<&str>, render: Render) -> Check<RowPlan> {
+    let render = if render == Render::Run { exec_render(d) } else { render };
+    let col = cols.iter().find(|c| c.name == column).ok_or_else(|| format!("No column named {column}."))?;
+    if let Some(v) = value {
+        if is_numeric_type(&col.type_name) && !v.trim().is_empty() && !is_number(v) {
+            return Err(format!("{column} needs a number."));
+        }
+    }
+    let table = d.table(t);
+    let set = format!("{} = {}", d.quote(column), new_value(d, col, value, render));
+    let at = |name: &str| names.iter().position(|n| n == name);
+    let keys: Vec<&Column> = cols.iter().filter(|c| c.primary).collect();
+    if !keys.is_empty() && keys.iter().all(|c| at(&c.name).is_some()) {
+        let mut conds = Vec::new();
+        for c in &keys {
+            let l = cell_literal(d, c, row.get(at(&c.name).unwrap_or(0)).unwrap_or(&Cell::Null), render).ok_or("This row has an empty primary key, so it can't be found.")?;
+            conds.push(format!("{} = {l}", d.quote(&c.name)));
+        }
+        let names: Vec<&str> = keys.iter().map(|c| c.name.as_str()).collect();
+        return Ok(RowPlan {
+            statements: vec![format!("UPDATE {table}\nSET {set}\nWHERE {};", conds.join(" AND "))],
+            how: format!("The row is found by the primary key {}.", names.join(", ")),
+        });
+    }
+    let matchable = comparable(cols, &at);
+    if matchable.is_empty() {
+        return Err("This table has no primary key and no columns that can be compared.".into());
+    }
+    Ok(RowPlan {
+        statements: vec![format!("{};", d.update_first(&table, &set, &match_all(d, &matchable, row, render)))],
+        how: "This table has no primary key, so the row is found by all its values. If two rows are exactly alike, only one of them changes.".into(),
     })
 }
 

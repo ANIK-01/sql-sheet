@@ -2,7 +2,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from './client';
 import type {
-  CellValue, Change, DumpInfo, DumpOptions, DumpProgress, SqlFileInfo, SqlImportResult, ChangeApplied, ChangePreview, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
+  CellValue, Change, DumpInfo, TableStructure, DumpOptions, DumpProgress, SqlFileInfo, SqlImportResult, ChangeApplied, ChangePreview, Column, ConnectConfig, DriverInfo, ExportInfo, InsertResult, Page, PageRequest, Progress, QueryInfo, RecentFile,
   SavedConnection, Settings, SourceInfo, TableInfo, TableRef, Target,
 } from './types';
 
@@ -48,6 +48,8 @@ export const api = {
     databases: (sourceId: string) => call<string[]>('list_databases', { sourceId }),
     tables: (sourceId: string, db: string) => call<TableInfo[]>('list_tables', { sourceId, db }),
     page: (target: Target, request: PageRequest) => call<Page>('get_page', { target, request }),
+    /** Forgets cached columns and counts, so the next page reads the table fresh. */
+    refresh: (sourceId: string) => call<void>('refresh_source', { sourceId }),
     copyPage: (target: Target, request: PageRequest) => call<string>('copy_page', { target, request }),
     /** The view (filters and sort) as SQL to copy. Query results also need the SQL that made them. */
     viewSql: (target: Target, request: PageRequest, query: { sourceId: string; sql: string } | null) =>
@@ -63,6 +65,12 @@ export const api = {
     columns: (sourceId: string, table: TableRef) => call<Column[]>('table_columns', { sourceId, table }),
     insertSql: (sourceId: string, table: TableRef, values: CellValue[]) => call<string>('insert_sql', { sourceId, table, values }),
     insertRow: (sourceId: string, table: TableRef, values: CellValue[]) => call<InsertResult>('insert_row', { sourceId, table, values }),
+  },
+
+  structure: {
+    get: (sourceId: string, table: TableRef) => call<TableStructure>('table_structure', { sourceId, table }),
+    /** CREATE TABLE (or CREATE VIEW) as the database would rebuild it. */
+    createSql: (sourceId: string, table: TableRef) => call<string>('table_create_sql', { sourceId, table }),
   },
 
   query: {

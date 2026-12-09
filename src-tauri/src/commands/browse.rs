@@ -30,3 +30,10 @@ pub async fn copy_page(app: State<'_>, target: Target, request: PageRequest) -> 
 pub async fn view_sql(app: State<'_>, target: Target, request: PageRequest, query: Option<QuerySource>) -> AppResult<String> {
     browse::view_sql(&app, &target, &request, query.as_ref()).await
 }
+
+/// Forgets cached columns and row counts, so the next page reads the table as it is now.
+#[tauri::command]
+pub fn refresh_source(app: State<'_>, source_id: String) -> AppResult<()> {
+    app.sessions.get(&source_id)?.forget_cached();
+    Ok(())
+}

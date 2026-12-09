@@ -1,7 +1,7 @@
 //! The few SQL details that differ between databases. Each driver folder has a small
 //! `dialect.rs` implementing this; everything else is shared.
 
-use super::{DatabaseOptions, DumpEnc, TableRef};
+use super::{AlterOp, DatabaseOptions, DumpEnc, TableRef, TableStructure};
 
 pub trait Dialect: Send + Sync {
     /// Quote an identifier: `name` (MySQL) or "name" (Postgres, SQLite).
@@ -79,6 +79,14 @@ pub trait Dialect: Send + Sync {
 
     /// Deletes the first row matching `where_sql` (for tables without a primary key).
     fn delete_first(&self, table_sql: &str, where_sql: &str) -> String;
+
+    /// ALTER statements for structure edits. `current` is the table as it is now.
+    fn alter_table(&self, _table: &TableRef, _current: &TableStructure, _ops: &[AlterOp]) -> Result<Vec<String>, String> {
+        Err("Changing the structure isn't supported for this database.".into())
+    }
+
+    /// UPDATE of only the first row matching (rows without a primary key).
+    fn update_first(&self, table_sql: &str, set_sql: &str, where_sql: &str) -> String;
 
     /// CREATE DATABASE, or None where the database has no such thing (SQLite).
     fn create_database(&self, _name: &str, _opts: &DatabaseOptions) -> Option<String> {

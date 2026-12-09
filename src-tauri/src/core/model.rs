@@ -225,3 +225,162 @@ pub enum DumpEnc {
     /// The database already wrote the SQL literal (SQLite's quote()).
     Literal,
 }
+
+/// A table's structure tab: columns with comments, indexes, foreign keys, table comment.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableStructure {
+    pub columns: Vec<StructureColumn>,
+    pub indexes: Vec<IndexInfo>,
+    pub foreign_keys: Vec<ForeignKeyInfo>,
+    pub comment: String,
+    /// The database keeps comments (SQLite doesn't).
+    pub has_comments: bool,
+    /// What this database can change here.
+    pub caps: StructureCaps,
+    /// MySQL table options (empty elsewhere).
+    pub options: TableOptions,
+}
+
+/// MySQL: engine, collation and the next AUTO_INCREMENT value, with the choices.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableOptions {
+    pub engine: String,
+    pub collation: String,
+    pub auto_increment: Option<u64>,
+    pub engines: Vec<String>,
+    pub collations: Vec<String>,
+}
+
+/// Structure edits a database supports (the editor hides the rest).
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureCaps {
+    /// Add or remove the primary key of an existing table.
+    pub primary_key: bool,
+    /// FULLTEXT indexes.
+    pub fulltext: bool,
+    /// Add or remove foreign keys of an existing table.
+    pub foreign_keys: bool,
+    /// Engine, collation and next auto ID (MySQL).
+    pub table_options: bool,
+    /// Change the order of columns (MySQL).
+    pub move_columns: bool,
+    /// Switch auto increment (MySQL) or identity (Postgres) on and off.
+    pub auto: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureColumn {
+    #[serde(flatten)]
+    pub column: Column,
+    pub comment: String,
+    /// auto_increment, identity, generated…, as a short word for the Default column.
+    pub extra: String,
+    /// The default as SQL (quoted text, a number, an expression), ready to edit and run.
+    pub default_sql: Option<String>,
+    /// MySQL: the column's collation, kept when the column is changed.
+    #[serde(skip)]
+    pub collation: String,
+}
+
+/// A column as the structure editor wants it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnSpec {
+    pub name: String,
+    pub type_name: String,
+    pub nullable: bool,
+    /// SQL, as typed (`'new'`, `0`, `CURRENT_TIMESTAMP`); None for no default.
+    pub default_sql: Option<String>,
+    pub comment: String,
+    /// Fills itself: AUTO_INCREMENT (MySQL) or identity (Postgres).
+    #[serde(default)]
+    pub auto: bool,
+}
+
+/// One edit on the structure tab.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
+pub enum AlterOp {
+    /// `column` (its current name) becomes `to`.
+    Change { column: String, to: ColumnSpec },
+    Add { to: ColumnSpec },
+    Drop { column: String },
+    TableComment { comment: String },
+    /// index_type: index, unique, fulltext or primary. Columns may end in " DESC".
+    AddIndex { name: String, index_type: String, columns: Vec<String> },
+    DropIndex { name: String },
+    AddForeignKey { name: String, columns: Vec<String>, ref_table: String, ref_schema: String, ref_columns: Vec<String>, on_delete: String, on_update: String },
+    DropForeignKey { name: String },
+    /// Puts a column after another, or first when `after` is None. `column` is its name before
+    /// these edits (None for a column added in the same batch); `to` is the column as edited.
+    MoveColumn { column: Option<String>, to: ColumnSpec, after: Option<String> },
+    /// Runs last: the statements before it use the old name.
+    RenameTable { to: String },
+    SetEngine { engine: String },
+    /// Converts the table and its text columns.
+    SetCollation { collation: String },
+    SetAutoIncrement { value: u64 },
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexInfo {
+    pub name: String,
+    /// Column names; " DESC" at the end when sorted high first.
+    pub columns: Vec<String>,
+    pub unique: bool,
+    pub primary: bool,
+    /// Full text index (MySQL).
+    pub fulltext: bool,
+    /// Made by a constraint (Postgres UNIQUE / PRIMARY KEY): removed with DROP CONSTRAINT.
+    pub constraint: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignKeyInfo {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub ref_table: String,
+    /// Postgres: the referenced table's schema (empty elsewhere).
+    pub ref_schema: String,
+    pub ref_columns: Vec<String>,
+    /// CASCADE, RESTRICT, SET NULL, SET DEFAULT or NO ACTION.
+    pub on_delete: String,
+    pub on_update: String,
+}
+
+impl IndexInfo {
+    /// Rows of (index, unique, primary, column), ordered, folded into one entry per index.
+    pub fn group(rows: impl IntoIterator<Item = (String, bool, bool, String)>) -> Vec<IndexInfo> {
+        let mut out: Vec<IndexInfo> = Vec::new();
+        for (name, unique, primary, column) in rows {
+            match out.last_mut() {
+                Some(last) if last.name == name => last.columns.push(column),
+                _ => out.push(IndexInfo { name, columns: vec![column], unique, primary, ..Default::default() }),
+            }
+        }
+        out
+    }
+}
+
+impl ForeignKeyInfo {
+    /// Rows of (key, column, referenced table, referenced column), ordered, one entry per key.
+    pub fn group(rows: impl IntoIterator<Item = (String, String, String, String)>) -> Vec<ForeignKeyInfo> {
+        let mut out: Vec<ForeignKeyInfo> = Vec::new();
+        for (name, column, ref_table, ref_column) in rows {
+            match out.last_mut() {
+                Some(last) if last.name == name => {
+                    last.columns.push(column);
+                    last.ref_columns.push(ref_column);
+                }
+                _ => out.push(ForeignKeyInfo { name, columns: vec![column], ref_table, ref_columns: vec![ref_column], ..Default::default() }),
+            }
+        }
+        out
+    }
+}

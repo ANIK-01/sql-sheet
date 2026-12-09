@@ -1,6 +1,8 @@
 import { api, type Page, type TableRef, type Target } from '../../api';
 import { get, patchTab, set, useApp, type Tab, type View } from '../../state/store';
 import { newId } from '../../shared/format';
+import { loadTables } from '../explorer/actions';
+import { dropDraft, isDirty } from '../structure/draft';
 
 const sameTable = (a?: TableRef, b?: TableRef) => !!a && !!b && a.db === b.db && a.schema === b.schema && a.name === b.name;
 
@@ -42,6 +44,18 @@ const quoteFor = (driver: string, t: TableRef) => {
   return driver === 'postgres' && t.schema && t.schema !== 'public' ? `${q(t.schema)}.${q(t.name)}` : q(t.name);
 };
 
+/** Shows a table tab's rows or its structure. */
+export function setMode(id: string, mode: 'data' | 'structure') {
+  patchTab(id, { mode });
+  if (mode === 'data') loadPage(id);
+}
+
+/** A new query tab holding `sql`, on the source and database of tab `from`. */
+export function openSqlInQueryTab(from: Tab, sql: string) {
+  const n = get().tabs.filter((t) => t.kind === 'query').length + 1;
+  addTab({ kind: 'query', sourceId: from.sourceId, db: from.db, title: `Query ${n}`, sql, resultId: null });
+}
+
 /** A new query tab on the current source, prefilled from the current table. */
 export function openQueryTab() {
   const s = get();
@@ -56,7 +70,13 @@ export function openQueryTab() {
   return true;
 }
 
-export function closeTab(id: string) {
+/** Closes a tab. One with structure edits not applied asks first, unless `force`. */
+export function closeTab(id: string, force = false) {
+  if (!force && isDirty(id)) {
+    set({ closeAsk: [id] });
+    return;
+  }
+  dropDraft(id);
   set((s) => {
     const i = s.tabs.findIndex((t) => t.id === id);
     const tabs = s.tabs.filter((t) => t.id !== id);
@@ -66,8 +86,24 @@ export function closeTab(id: string) {
   });
 }
 
+/** Closes several tabs at once (right-click menu, close-all button). */
+export function closeTabs(ids: string[]) {
+  const ask = ids.filter(isDirty);
+  ids.filter((id) => !ask.includes(id)).forEach((id) => closeTab(id));
+  if (ask.length) set({ closeAsk: ask });
+}
+
+/** The same table or query in a second tab, with its own filters and page. */
+export function duplicateTab(id: string) {
+  const t = get().tabs.find((x) => x.id === id);
+  if (!t || t.kind === 'db') return;
+  const { id: _id, ...rest } = t;
+  const copy = addTab({ ...rest, title: t.kind === 'query' ? `${t.title} copy` : t.title, view: { ...t.view } });
+  loadPage(copy.id);
+}
+
 export function closeTabsOf(sourceId: string) {
-  get().tabs.filter((t) => t.sourceId === sourceId).forEach((t) => closeTab(t.id));
+  get().tabs.filter((t) => t.sourceId === sourceId).forEach((t) => closeTab(t.id, true));
 }
 
 export function targetOf(t: Tab): Target | null {
@@ -107,6 +143,16 @@ function overview(t: Tab): { page: Page; refs: TableRef[] } | null {
     },
     refs: slice.map((x) => x.table),
   };
+}
+
+/** Reloads what a tab shows, as it is in the database now; filters, sort and page stay. */
+export async function refreshTab(id: string) {
+  const t = get().tabs.find((x) => x.id === id);
+  if (!t) return;
+  await api.browse.refresh(t.sourceId).catch(() => undefined);
+  const dbKey = t.kind === 'db' ? t.db : t.kind === 'table' ? (t.table?.db ?? 'main') : null;
+  if (dbKey) await loadTables(t.sourceId, dbKey); // row counts in the sidebar too
+  await loadPage(id);
 }
 
 const latest: Record<string, number> = {};
