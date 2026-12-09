@@ -2,7 +2,7 @@
 
 use super::dump::regclass;
 use super::PgDriver;
-use crate::core::{value, Driver, ForeignKeyInfo, IndexInfo, StructureColumn, TableRef, TableStructure};
+use crate::core::{value, Driver, ForeignKeyInfo, IndexInfo, StructureCaps, StructureColumn, TableRef, TableStructure};
 use crate::error::AppResult;
 
 /// Separates names inside one text value (a character no name uses).
@@ -45,7 +45,8 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
             db,
             &format!(
                 "SELECT i.relname, ix.indisunique, ix.indisprimary,
-                        array_to_string(ARRAY(SELECT pg_get_indexdef(ix.indexrelid, k, true) FROM generate_series(1, ix.indnkeyatts) k), chr(31))
+                        EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = ix.indexrelid AND c.conrelid = ix.indrelid AND c.contype IN ('p','u','x')),
+                        array_to_string(ARRAY(SELECT pg_get_indexdef(ix.indexrelid, k, true) || CASE WHEN (ix.indoption[k - 1] & 1) = 1 THEN ' DESC' ELSE '' END FROM generate_series(1, ix.indnkeyatts) k), chr(31))
                    FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid
                   WHERE ix.indrelid = {reg} ORDER BY NOT ix.indisprimary, i.relname"
             ),
@@ -55,7 +56,14 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
     let indexes = idx
         .rows
         .iter()
-        .map(|r| IndexInfo { name: text(&r[0]), unique: value::truthy(&r[1]), primary: value::truthy(&r[2]), columns: text(&r[3]).split(SEP).map(String::from).collect() })
+        .map(|r| IndexInfo {
+            name: text(&r[0]),
+            unique: value::truthy(&r[1]),
+            primary: value::truthy(&r[2]),
+            constraint: value::truthy(&r[3]),
+            columns: text(&r[4]).split(SEP).map(|c| c.trim_matches('"').replace("\" DESC", " DESC")).collect(),
+            fulltext: false,
+        })
         .collect();
 
     let names = |keys: &str, rel: &str| {
@@ -77,5 +85,5 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
 
     let comment = drv.fetch(db, &format!("SELECT COALESCE(obj_description({reg}, 'pg_class'), '')"), &[]).await?;
     let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: false } })
 }

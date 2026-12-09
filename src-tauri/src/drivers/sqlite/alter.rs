@@ -2,11 +2,12 @@
 //! column's type, NULL or default in place.
 
 use super::dialect::SqliteDialect;
-use crate::core::alter::{check_all, current, Check};
-use crate::core::{AlterOp, Dialect, TableStructure};
+use crate::core::alter::{check_all, current, index, index_columns, Check};
+use crate::core::{AlterOp, Dialect, TableRef, TableStructure};
 
-pub fn alter_table(table: &str, t: &TableStructure, ops: &[AlterOp]) -> Check<Vec<String>> {
+pub fn alter_table(dia: &SqliteDialect, tref: &TableRef, t: &TableStructure, ops: &[AlterOp]) -> Check<Vec<String>> {
     check_all(t, ops)?;
+    let table = &dia.table(tref);
     let d = SqliteDialect;
     let mut out = Vec::new();
     for op in ops {
@@ -32,6 +33,21 @@ pub fn alter_table(table: &str, t: &TableStructure, ops: &[AlterOp]) -> Check<Ve
             }
             AlterOp::Drop { column } => out.push(format!("ALTER TABLE {table} DROP COLUMN {};", d.quote(column))),
             AlterOp::TableComment { .. } => return Err("SQLite keeps no table comments.".into()),
+            AlterOp::AddIndex { name, index_type: kind, columns } => {
+                let cols = index_columns(&d, columns);
+                out.push(match kind.as_str() {
+                    "unique" => format!("CREATE UNIQUE INDEX {} ON {table} ({cols});", d.quote(name)),
+                    "index" => format!("CREATE INDEX {} ON {table} ({cols});", d.quote(name)),
+                    _ => return Err("SQLite can only add plain and unique indexes to an existing table.".into()),
+                });
+            }
+            AlterOp::DropIndex { name } => {
+                let i = index(t, name)?;
+                if i.primary || i.name.starts_with("sqlite_autoindex") {
+                    return Err(format!("{name} belongs to the table's definition: SQLite can't remove it."));
+                }
+                out.push(format!("DROP INDEX {};", d.quote(name)));
+            }
         }
     }
     Ok(out)

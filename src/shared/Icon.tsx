@@ -34,6 +34,7 @@ const PATHS: Record<string, string> = {
   dbPlus: 'M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 6v6c0 1.7 3.1 3 7 3M19 6v5M5 12v6c0 1.7 3.1 3 7 3M18 15v6M15 18h6',
   trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
   eraser: 'M19 20H8.5l-4.2-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L12 20M17 13.4L10.6 7',
+  pencil: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
   undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   check: 'M5 12l5 5L20 7',
   closeAll: 'M8 8h12v12H8zM4 16V4h12M11.5 11.5l5 5M16.5 11.5l-5 5',

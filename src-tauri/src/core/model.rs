@@ -236,6 +236,18 @@ pub struct TableStructure {
     pub comment: String,
     /// The database keeps comments (SQLite doesn't).
     pub has_comments: bool,
+    /// What this database can change here.
+    pub caps: StructureCaps,
+}
+
+/// Structure edits a database supports (the editor hides the rest).
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureCaps {
+    /// Add or remove the primary key of an existing table.
+    pub primary_key: bool,
+    /// FULLTEXT indexes.
+    pub fulltext: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -267,22 +279,30 @@ pub struct ColumnSpec {
 
 /// One edit on the structure tab.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 pub enum AlterOp {
     /// `column` (its current name) becomes `to`.
     Change { column: String, to: ColumnSpec },
     Add { to: ColumnSpec },
     Drop { column: String },
     TableComment { comment: String },
+    /// index_type: index, unique, fulltext or primary. Columns may end in " DESC".
+    AddIndex { name: String, index_type: String, columns: Vec<String> },
+    DropIndex { name: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndexInfo {
     pub name: String,
+    /// Column names; " DESC" at the end when sorted high first.
     pub columns: Vec<String>,
     pub unique: bool,
     pub primary: bool,
+    /// Full text index (MySQL).
+    pub fulltext: bool,
+    /// Made by a constraint (Postgres UNIQUE / PRIMARY KEY): removed with DROP CONSTRAINT.
+    pub constraint: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -301,7 +321,7 @@ impl IndexInfo {
         for (name, unique, primary, column) in rows {
             match out.last_mut() {
                 Some(last) if last.name == name => last.columns.push(column),
-                _ => out.push(IndexInfo { name, columns: vec![column], unique, primary }),
+                _ => out.push(IndexInfo { name, columns: vec![column], unique, primary, ..Default::default() }),
             }
         }
         out

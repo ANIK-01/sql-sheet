@@ -285,14 +285,30 @@ export type AlterOp =
   | { kind: 'change'; column: string; to: ColumnSpec }
   | { kind: 'add'; to: ColumnSpec }
   | { kind: 'drop'; column: string }
-  | { kind: 'tableComment'; comment: string };
+  | { kind: 'tableComment'; comment: string }
+  | { kind: 'addIndex'; name: string; indexType: IndexType; columns: string[] }
+  | { kind: 'dropIndex'; name: string };
 
 /** The structure tab of a table. */
 export interface TableStructure {
   columns: StructureColumn[];
-  indexes: { name: string; columns: string[]; unique: boolean; primary: boolean }[];
+  indexes: IndexInfo[];
   foreignKeys: { name: string; columns: string[]; refTable: string; refColumns: string[] }[];
   comment: string;
   /** The database keeps comments (SQLite doesn't). */
   hasComments: boolean;
+  /** What this database can change here. */
+  caps: { primaryKey: boolean; fulltext: boolean };
+}
+
+export type IndexType = 'index' | 'unique' | 'fulltext' | 'primary';
+
+/** An index; a column name ends in " DESC" when sorted high first. */
+export interface IndexInfo {
+  name: string;
+  columns: string[];
+  unique: boolean;
+  primary: boolean;
+  fulltext: boolean;
+  constraint: boolean;
 }

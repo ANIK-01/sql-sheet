@@ -81,7 +81,7 @@ pub trait Dialect: Send + Sync {
     fn delete_first(&self, table_sql: &str, where_sql: &str) -> String;
 
     /// ALTER statements for structure edits. `current` is the table as it is now.
-    fn alter_table(&self, _table_sql: &str, _current: &TableStructure, _ops: &[AlterOp]) -> Result<Vec<String>, String> {
+    fn alter_table(&self, _table: &TableRef, _current: &TableStructure, _ops: &[AlterOp]) -> Result<Vec<String>, String> {
         Err("Changing the structure isn't supported for this database.".into())
     }
 

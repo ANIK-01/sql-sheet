@@ -1,4 +1,4 @@
-import type { AlterOp, ColumnSpec, StructureColumn, TableStructure } from '../../api';
+import type { AlterOp, ColumnSpec, IndexInfo, IndexType, StructureColumn, TableStructure } from '../../api';
 import { get, set } from '../../state/store';
 
 /** One row of the structure editor: a column as it is (`orig`) and as edited. */
@@ -8,10 +8,29 @@ export interface DraftColumn extends ColumnSpec {
   dropped: boolean;
 }
 
+/** An index as it is (`orig`) and as edited; an edited one is dropped and made again. */
+export interface DraftIndex {
+  key: string;
+  orig?: IndexInfo;
+  name: string;
+  type: IndexType;
+  columns: string[];
+  dropped: boolean;
+}
+
 interface Snapshot {
   columns: DraftColumn[];
   comment: string;
+  indexes: DraftIndex[];
 }
+
+export const indexType = (i: IndexInfo): IndexType => (i.primary ? 'primary' : i.fulltext ? 'fulltext' : i.unique ? 'unique' : 'index');
+
+const indexFromBase = (i: IndexInfo): DraftIndex => ({ key: `i:${i.name}`, orig: i, name: i.name, type: indexType(i), columns: i.columns, dropped: false });
+
+/** An existing index whose name, kind or columns were changed. */
+export const indexChanged = (i: DraftIndex) =>
+  !!i.orig && !i.dropped && (i.name !== i.orig.name || i.type !== indexType(i.orig) || i.columns.join('\u0000') !== i.orig.columns.join('\u0000'));
 
 /** Structure edits of one tab, kept until applied or discarded (also while the tab is hidden). */
 export interface Draft extends Snapshot {
@@ -47,9 +66,35 @@ const put = (tabId: string, d: Draft | null) =>
 
 const draftOf = (tabId: string) => get().structureDrafts[tabId];
 
+const snap = (d: Draft): Snapshot => ({ columns: d.columns, comment: d.comment, indexes: d.indexes });
+
+/** Adds an index, or replaces one being edited (same key). */
+export function saveIndex(tabId: string, index: DraftIndex) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  const exists = d.indexes.some((i) => i.key === index.key);
+  put(tabId, { ...d, indexes: exists ? d.indexes.map((i) => (i.key === index.key ? index : i)) : [...d.indexes, index] });
+}
+
+/** Removes an index (or brings a removed one back); a new index just goes away. */
+export function toggleDropIndex(tabId: string, key: string) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  const i = d.indexes.find((x) => x.key === key);
+  if (!i) return;
+  put(tabId, { ...d, indexes: i.orig ? d.indexes.map((x) => (x.key === key ? { ...indexFromBase(x.orig!), dropped: !x.dropped } : x)) : d.indexes.filter((x) => x.key !== key) });
+}
+
+/** Puts an edited index back as it is. */
+export function undoIndex(tabId: string, key: string) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  put(tabId, { ...d, indexes: d.indexes.map((x) => (x.key === key && x.orig ? indexFromBase(x.orig) : x)) });
+}
+
 /** Starts editing from the structure just read (replacing any edits). */
 export function resetDraft(tabId: string, base: TableStructure) {
-  put(tabId, { base, columns: base.columns.map(fromBase), comment: base.comment, history: [] });
+  put(tabId, { base, columns: base.columns.map(fromBase), comment: base.comment, indexes: base.indexes.map(indexFromBase), history: [] });
 }
 
 /** Saves the current state for Undo; call before an edit starts (focus, toggle, add, remove). */
@@ -57,8 +102,8 @@ export function remember(tabId: string) {
   const d = draftOf(tabId);
   if (!d) return;
   const last = d.history[d.history.length - 1];
-  if (last && JSON.stringify(last) === JSON.stringify({ columns: d.columns, comment: d.comment })) return;
-  put(tabId, { ...d, history: [...d.history, { columns: d.columns, comment: d.comment }] });
+  if (last && JSON.stringify(last) === JSON.stringify(snap(d))) return;
+  put(tabId, { ...d, history: [...d.history, snap(d)] });
 }
 
 export function editColumn(tabId: string, key: string, patch: Partial<DraftColumn>) {
@@ -101,11 +146,11 @@ export function undoLast(tabId: string) {
   const last = d?.history[d.history.length - 1];
   if (!d || !last) return;
   // an edit still being typed counts as the latest change
-  const same = JSON.stringify(last) === JSON.stringify({ columns: d.columns, comment: d.comment });
+  const same = JSON.stringify(last) === JSON.stringify(snap(d));
   const target = same ? d.history[d.history.length - 2] : last;
   const history = d.history.slice(0, same ? -2 : -1);
   if (target) put(tabId, { ...d, ...target, history });
-  else put(tabId, { ...d, columns: d.base.columns.map(fromBase), comment: d.base.comment, history: [] });
+  else resetDraft(tabId, d.base);
 }
 
 export function discard(tabId: string) {
@@ -118,6 +163,18 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
   if (!d) return { ops: [], count: 0 };
   const ops: AlterOp[] = [];
   let count = 0;
+  // indexes that go or change are dropped first, and made again after the columns
+  const later: AlterOp[] = [];
+  for (const i of d.indexes) {
+    const add: AlterOp = { kind: 'addIndex', name: i.name, indexType: i.type, columns: i.columns };
+    if (!i.orig) later.push(add);
+    else if (i.dropped) ops.push({ kind: 'dropIndex', name: i.orig.name });
+    else if (indexChanged(i)) {
+      ops.push({ kind: 'dropIndex', name: i.orig.name });
+      later.push(add);
+    } else continue;
+    count++;
+  }
   const spec = (c: DraftColumn): ColumnSpec => ({ name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment });
   for (const c of d.columns) {
     if (!c.orig) {
@@ -134,6 +191,7 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
       }
     }
   }
+  ops.push(...later);
   if (d.comment !== d.base.comment) {
     ops.push({ kind: 'tableComment', comment: d.comment });
     count++;

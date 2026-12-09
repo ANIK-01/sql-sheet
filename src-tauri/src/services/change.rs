@@ -74,7 +74,7 @@ async fn statements(src: &Source, change: &Change, render: Render) -> AppResult<
         }
         Change::AlterTable { table, ops } => {
             let current = src.driver.structure(table).await?;
-            (check(d.alter_table(&d.table(table), &current, ops))?, String::new(), None)
+            (check(d.alter_table(table, &current, ops))?, String::new(), None)
         }
         Change::UpdateCell { table, columns, row, column, value } => {
             let cols = src.columns(table).await?;

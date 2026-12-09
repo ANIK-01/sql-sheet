@@ -1,17 +1,19 @@
 //! Structure edits for Postgres: one statement per thing that changed; comments with COMMENT ON.
 
 use super::dialect::PgDialect;
-use crate::core::alter::{check_all, current, Check};
-use crate::core::{AlterOp, Dialect, TableStructure};
+use crate::core::alter::{check_all, current, index, index_columns, Check};
+use crate::core::{AlterOp, Dialect, TableRef, TableStructure};
 
 fn comment(d: &PgDialect, on: String, text: &str) -> String {
     let value = if text.is_empty() { "NULL".to_string() } else { d.readable_text(text) };
     format!("COMMENT ON {on} IS {value};")
 }
 
-pub fn alter_table(table: &str, t: &TableStructure, ops: &[AlterOp]) -> Check<Vec<String>> {
+pub fn alter_table(dia: &PgDialect, tref: &TableRef, t: &TableStructure, ops: &[AlterOp]) -> Check<Vec<String>> {
     check_all(t, ops)?;
+    let table = &dia.table(tref);
     let d = PgDialect;
+    let schema = d.quote(tref.schema.as_deref().unwrap_or("public"));
     let mut out = Vec::new();
     for op in ops {
         match op {
@@ -54,6 +56,24 @@ pub fn alter_table(table: &str, t: &TableStructure, ops: &[AlterOp]) -> Check<Ve
             }
             AlterOp::Drop { column } => out.push(format!("ALTER TABLE {table} DROP COLUMN {};", d.quote(column))),
             AlterOp::TableComment { comment: text } => out.push(comment(&d, format!("TABLE {table}"), text)),
+            AlterOp::AddIndex { name, index_type: kind, columns } => {
+                let cols = index_columns(&d, columns);
+                out.push(match kind.as_str() {
+                    "primary" if name.trim().is_empty() => format!("ALTER TABLE {table} ADD PRIMARY KEY ({cols});"),
+                    "primary" => format!("ALTER TABLE {table} ADD CONSTRAINT {} PRIMARY KEY ({cols});", d.quote(name)),
+                    "unique" => format!("CREATE UNIQUE INDEX {} ON {table} ({cols});", d.quote(name)),
+                    "fulltext" => return Err("Postgres has no FULLTEXT index: use a GIN index from a query tab.".into()),
+                    _ => format!("CREATE INDEX {} ON {table} ({cols});", d.quote(name)),
+                });
+            }
+            AlterOp::DropIndex { name } => {
+                let i = index(t, name)?;
+                out.push(if i.constraint || i.primary {
+                    format!("ALTER TABLE {table} DROP CONSTRAINT {};", d.quote(name))
+                } else {
+                    format!("DROP INDEX {schema}.{};", d.quote(name))
+                });
+            }
         }
     }
     Ok(out)

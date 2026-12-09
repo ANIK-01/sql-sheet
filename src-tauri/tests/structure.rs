@@ -59,15 +59,16 @@ async fn sqlite_structure() {
     let before = d.structure(&t).await.unwrap();
     let mut code = spec(&before, "code");
     code.type_name = "INTEGER".into();
-    assert!(d.dialect().alter_table("\"orders\"", &before, &[AlterOp::Change { column: "code".into(), to: code }]).is_err());
+    assert!(d.dialect().alter_table(&t, &before, &[AlterOp::Change { column: "code".into(), to: code }]).is_err());
     let mut total = spec(&before, "total");
     total.name = "amount".into();
-    let sql = d.dialect().alter_table("\"orders\"", &before, &[AlterOp::Change { column: "total".into(), to: total }, AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: "TEXT".into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } }]).unwrap();
+    let sql = d.dialect().alter_table(&t, &before, &[AlterOp::Change { column: "total".into(), to: total }, AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: "TEXT".into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } }]).unwrap();
     for s in &sql {
         d.run(None, s.trim_end_matches(';'), 0).await.unwrap();
     }
     let names: Vec<String> = d.structure(&t).await.unwrap().columns.into_iter().map(|c| c.column.name).collect();
     assert_eq!(names, ["id", "customer_id", "code", "amount", "note"]);
+    indexes(&d, &t).await;
     d.close().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -89,6 +90,7 @@ async fn mysql_structure() {
     let t = TableRef { db: Some("sqlsheet_st".into()), schema: None, name: "orders".into() };
     check(&d.structure(&t).await.unwrap(), true);
     edit(d.as_ref(), &t, "varchar(40)", true).await;
+    indexes(d.as_ref(), &t).await;
     exec(d.as_ref(), None, "DROP DATABASE sqlsheet_st").await;
 }
 
@@ -112,6 +114,7 @@ async fn postgres_structure() {
     let t = TableRef { db: db.map(String::from), schema: Some("public".into()), name: "orders".into() };
     check(&d.structure(&t).await.unwrap(), true);
     edit(d.as_ref(), &t, "character varying(40)", true).await;
+    indexes(d.as_ref(), &t).await;
     d.release_db("sqlsheet_st").await;
     let _ = d.run(None, "DROP DATABASE sqlsheet_st WITH (FORCE)", 0).await;
 }
@@ -124,7 +127,6 @@ fn spec(s: &TableStructure, name: &str) -> ColumnSpec {
 /// Rename, change type/NULL/default/comment, add and drop columns, table comment; then read back.
 async fn edit(d: &dyn Driver, t: &TableRef, text_type: &str, comments: bool) {
     let dia = d.dialect();
-    let table = dia.table(t);
     let before = d.structure(t).await.unwrap();
     let mut total = spec(&before, "total");
     total.name = "amount".into();
@@ -139,7 +141,7 @@ async fn edit(d: &dyn Driver, t: &TableRef, text_type: &str, comments: bool) {
         AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: text_type.into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } },
     ];
     let ops: Vec<AlterOp> = if comments { ops.into_iter().chain([AlterOp::TableComment { comment: "Renamed".into() }]).collect() } else { ops };
-    let sql = dia.alter_table(&table, &before, &ops).unwrap();
+    let sql = dia.alter_table(t, &before, &ops).unwrap();
     for s in &sql {
         d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
     }
@@ -155,11 +157,38 @@ async fn edit(d: &dyn Driver, t: &TableRef, text_type: &str, comments: bool) {
         assert_eq!(after.comment, "Renamed");
     }
     // nothing changed when the same structure comes back; a drop removes the column
-    let sql = dia.alter_table(&table, &after, &[AlterOp::Drop { column: "note".into() }]).unwrap();
+    let sql = dia.alter_table(t, &after, &[AlterOp::Drop { column: "note".into() }]).unwrap();
     d.run(t.db.as_deref(), sql[0].trim_end_matches(';'), 0).await.unwrap();
     assert_eq!(d.structure(t).await.unwrap().columns.len(), 4);
     // two columns with one name are refused before anything runs
     let mut dup = spec(&after, "code");
     dup.name = "amount".into();
-    assert!(dia.alter_table(&table, &after, &[AlterOp::Change { column: "code".into(), to: dup }]).is_err());
+    assert!(dia.alter_table(t, &after, &[AlterOp::Change { column: "code".into(), to: dup }]).is_err());
+}
+
+/// Add a two-column index with one column sorted high first, a unique one; then drop them.
+async fn indexes(d: &dyn Driver, t: &TableRef) {
+    let dia = d.dialect();
+    let run = |sql: Vec<String>| async move {
+        for s in sql {
+            d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+        }
+    };
+    let before = d.structure(t).await.unwrap();
+    run(dia
+        .alter_table(t, &before, &[
+            AlterOp::AddIndex { name: "by_two".into(), index_type: "index".into(), columns: vec!["customer_id".into(), "id DESC".into()] },
+            AlterOp::AddIndex { name: "one_code".into(), index_type: "unique".into(), columns: vec!["customer_id".into(), "code".into()] },
+        ])
+        .unwrap())
+    .await;
+    let after = d.structure(t).await.unwrap();
+    let two = after.indexes.iter().find(|i| i.name == "by_two").expect("by_two");
+    assert_eq!(two.columns, ["customer_id", "id DESC"]);
+    assert!(!two.unique);
+    assert!(after.indexes.iter().find(|i| i.name == "one_code").unwrap().unique);
+    run(dia.alter_table(t, &after, &[AlterOp::DropIndex { name: "by_two".into() }, AlterOp::DropIndex { name: "one_code".into() }]).unwrap()).await;
+    let again = d.structure(t).await.unwrap();
+    assert!(!again.indexes.iter().any(|i| i.name == "by_two" || i.name == "one_code"));
+    assert!(dia.alter_table(t, &again, &[AlterOp::DropIndex { name: "nope".into() }]).is_err());
 }

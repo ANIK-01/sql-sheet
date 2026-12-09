@@ -459,3 +459,16 @@ button.link.muted-link { color: var(--ink3); }
 .st-grid tr.added td { background: var(--ok-bg); }
 .st-key.new { background: var(--ok-bg); color: var(--ok); }
 .st-tc { flex: 1; max-width: 600px; }
+.st-sec { display: flex; align-items: center; gap: 8px; max-width: 1100px; margin: 20px 0 6px; }
+.st-sec h4 { margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.st-sec h4 svg { width: 15px; height: 15px; color: var(--ink2); }
+.st-ix td { padding: 0 10px; }
+.st-ixname { font-weight: 500; }
+.st-grid tr.changed td { background: var(--warn-bg); }
+.st-grid th.st-act2, .st-grid td.st-act2 { width: 84px; text-align: right; white-space: nowrap; }
+.st-act2 .st-undo { margin-left: 3px; }
+.ix-form { display: grid; grid-template-columns: 70px 1fr; gap: 10px 12px; align-items: center; margin-bottom: 12px; }
+.ix-cols { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.ix-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; background: var(--accent-bg); color: var(--accent-ink); font-size: 12px; }
+.ix-chip .link { padding: 0 2px; height: auto; color: inherit; }
+.ix-chip svg { width: 12px; height: 12px; }

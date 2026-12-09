@@ -2,8 +2,8 @@
 //! AUTO_INCREMENT, ON UPDATE and the collation are kept.
 
 use super::dialect::MySqlDialect;
-use crate::core::alter::{check_all, current, is_text_type, Check};
-use crate::core::{AlterOp, ColumnSpec, Dialect, StructureColumn, TableStructure};
+use crate::core::alter::{check_all, current, index, index_columns, is_text_type, Check};
+use crate::core::{AlterOp, ColumnSpec, Dialect, StructureColumn, TableRef, TableStructure};
 
 fn definition(s: &ColumnSpec, was: Option<&StructureColumn>) -> String {
     let d = MySqlDialect;
@@ -30,9 +30,9 @@ fn definition(s: &ColumnSpec, was: Option<&StructureColumn>) -> String {
     sql
 }
 
-pub fn alter_table(table: &str, t: &TableStructure, ops: &[AlterOp]) -> Check<Vec<String>> {
+pub fn alter_table(d: &MySqlDialect, tref: &TableRef, t: &TableStructure, ops: &[AlterOp]) -> Check<Vec<String>> {
     check_all(t, ops)?;
-    let d = MySqlDialect;
+    let table = &d.table(tref);
     ops.iter()
         .map(|op| {
             Ok(match op {
@@ -46,6 +46,22 @@ pub fn alter_table(table: &str, t: &TableStructure, ops: &[AlterOp]) -> Check<Ve
                 AlterOp::Add { to } => format!("ALTER TABLE {table} ADD COLUMN {};", definition(to, None)),
                 AlterOp::Drop { column } => format!("ALTER TABLE {table} DROP COLUMN {};", d.quote(column)),
                 AlterOp::TableComment { comment } => format!("ALTER TABLE {table} COMMENT = {};", d.readable_text(comment)),
+                AlterOp::AddIndex { name, index_type: kind, columns } => {
+                    let cols = index_columns(d, columns);
+                    match kind.as_str() {
+                        "primary" => format!("ALTER TABLE {table} ADD PRIMARY KEY ({cols});"),
+                        "unique" => format!("ALTER TABLE {table} ADD UNIQUE INDEX {} ({cols});", d.quote(name)),
+                        "fulltext" => format!("ALTER TABLE {table} ADD FULLTEXT INDEX {} ({cols});", d.quote(name)),
+                        _ => format!("ALTER TABLE {table} ADD INDEX {} ({cols});", d.quote(name)),
+                    }
+                }
+                AlterOp::DropIndex { name } => {
+                    if index(t, name)?.primary {
+                        format!("ALTER TABLE {table} DROP PRIMARY KEY;")
+                    } else {
+                        format!("ALTER TABLE {table} DROP INDEX {};", d.quote(name))
+                    }
+                }
             })
         })
         .collect()

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, type IndexType } from '../../api';
 import { set, useApp, type Tab } from '../../state/store';
 import { Icon } from '../../shared/Icon';
 import { loadPage } from '../tabs/actions';
-import { addColumn, changesOf, discard, editColumn, fieldChanged, remember, resetDraft, setTableComment, toggleDrop, undoField, undoLast, type DraftColumn, type Field } from './draft';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, remember, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
+import { IndexDialog } from './IndexDialog';
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
 
@@ -20,6 +21,7 @@ export function StructureView({ tab }: { tab: Tab }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [indexEdit, setIndexEdit] = useState<DraftIndex | 'new' | null>(null);
   const isView = useApp((s) => Object.values(s.sources[tab.sourceId]?.dbs ?? {}).flatMap((d) => d.tables ?? []).some((x) => x.kind === 'view' && x.table.name === tab.table?.name && (x.table.schema ?? null) === (tab.table?.schema ?? null)));
 
   const load = useCallback(async () => {
@@ -39,6 +41,9 @@ export function StructureView({ tab }: { tab: Tab }) {
 
   const { ops, count } = changesOf(draft);
   const data = draft?.base;
+  const caps = data?.caps ?? { primaryKey: false, fulltext: false };
+  const hasPrimary = !!draft?.indexes.some((i) => i.type === 'primary' && !i.dropped);
+  const indexTypes: IndexType[] = ['index', 'unique', ...(caps.fulltext ? ['fulltext' as const] : []), ...(caps.primaryKey && (!hasPrimary || (indexEdit !== 'new' && indexEdit?.type === 'primary')) ? ['primary' as const] : [])];
   const editable = !isView;
 
   const apply = () =>
@@ -158,16 +163,39 @@ export function StructureView({ tab }: { tab: Tab }) {
           </table>
         )}
         <datalist id={`types-${driver}`}>{(TYPES[driver] ?? []).map((t) => <option key={t} value={t} />)}</datalist>
-        {data && (data.indexes.length > 0 || data.foreignKeys.length > 0) && (
-          <div className="st-lists">
-            {data.indexes.length > 0 && (
-              <div>
-                <h4>Indexes</h4>
-                {data.indexes.map((i) => (
-                  <div key={i.name} className="st-line"><b>{i.name}</b> ({i.columns.join(', ')}){i.primary ? ' · primary key' : i.unique ? ' · unique' : ''}</div>
+        {draft && data && (
+          <>
+            <div className="st-sec">
+              <h4><Icon name="key" />Indexes</h4>
+              <span className="spacer" />
+              {editable && <button onClick={() => setIndexEdit('new')} data-testid="add-index"><Icon name="plus" />Add index</button>}
+            </div>
+            <table className="st-grid st-ix" data-testid="structure-indexes">
+              <thead><tr><th>Name</th><th>Columns</th><th>Kind</th>{editable && <th className="st-act2" />}</tr></thead>
+              <tbody>
+                {draft.indexes.length === 0 && <tr><td colSpan={4} className="muted">No indexes</td></tr>}
+                {draft.indexes.map((i) => (
+                  <tr key={i.key} className={i.dropped ? 'dropped' : !i.orig ? 'added' : indexChanged(i) ? 'changed' : ''}>
+                    <td className="st-ixname">{i.name}</td>
+                    <td>{i.columns.map((c) => <span key={c} className="st-key">{c.replace(/ DESC$/, ' ↓')}</span>)}</td>
+                    <td>{i.type === 'primary' ? <span className="st-key pk">primary</span> : i.type === 'fulltext' ? 'full text' : i.type}</td>
+                    {editable && (
+                      <td className="st-act2">
+                        {!i.dropped && (i.type !== 'primary' || caps.primaryKey) && <button className="st-undo" title="Change" onClick={() => setIndexEdit(i)} data-testid={`ix-edit-${i.name}`}><Icon name="pencil" /></button>}
+                        {indexChanged(i) && <button className="st-undo" title="Undo: put the index back as it is" onClick={() => undoIndex(tab.id, i.key)}><Icon name="undo" /></button>}
+                        {(i.type !== 'primary' || caps.primaryKey || i.dropped) && (
+                          <button className="st-undo" title={i.dropped ? 'Undo remove' : `Remove ${i.name}`} onClick={() => toggleDropIndex(tab.id, i.key)} data-testid={`ix-drop-${i.name}`}><Icon name={i.dropped ? 'undo' : 'trash'} /></button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
                 ))}
-              </div>
-            )}
+              </tbody>
+            </table>
+          </>
+        )}
+        {data && data.foreignKeys.length > 0 && (
+          <div className="st-lists">
             {data.foreignKeys.length > 0 && (
               <div>
                 <h4>Foreign keys</h4>
@@ -180,6 +208,15 @@ export function StructureView({ tab }: { tab: Tab }) {
         )}
         {!data && !error && <div className="grid-empty">Reading structure…</div>}
       </div>
+      {indexEdit && draft && (
+        <IndexDialog
+          tab={tab}
+          index={indexEdit === 'new' ? null : indexEdit}
+          columns={draft.columns.filter((c) => !c.dropped).map((c) => c.name)}
+          types={indexTypes}
+          onClose={() => setIndexEdit(null)}
+        />
+      )}
       {preview && <SqlPreviewDialog tab={tab} ops={ops} count={count} onClose={() => setPreview(false)} />}
     </>
   );

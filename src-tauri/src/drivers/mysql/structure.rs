@@ -2,7 +2,7 @@
 
 use super::dialect::MySqlDialect;
 use super::MySqlDriver;
-use crate::core::{value, Dialect, Driver, ForeignKeyInfo, IndexInfo, StructureColumn, TableRef, TableStructure};
+use crate::core::{value, Dialect, Driver, ForeignKeyInfo, IndexInfo, StructureCaps, StructureColumn, TableRef, TableStructure};
 use crate::error::AppResult;
 
 pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStructure> {
@@ -34,9 +34,13 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
         .collect();
 
     let idx = drv
-        .fetch(None, &format!("SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME FROM information_schema.STATISTICS WHERE {filter} ORDER BY INDEX_NAME <> 'PRIMARY', INDEX_NAME, SEQ_IN_INDEX"), &[])
+        .fetch(None, &format!("SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, COLLATION, INDEX_TYPE FROM information_schema.STATISTICS WHERE {filter} ORDER BY INDEX_NAME <> 'PRIMARY', INDEX_NAME, SEQ_IN_INDEX"), &[])
         .await?;
-    let indexes = IndexInfo::group(idx.rows.iter().map(|r| (text(&r[0]), text(&r[1]) == "0", text(&r[0]) == "PRIMARY", text(&r[2]))));
+    let column = |r: &crate::core::Row| if text(&r[3]) == "D" { format!("{} DESC", text(&r[2])) } else { text(&r[2]) };
+    let mut indexes = IndexInfo::group(idx.rows.iter().map(|r| (text(&r[0]), text(&r[1]) == "0", text(&r[0]) == "PRIMARY", column(r))));
+    for i in &mut indexes {
+        i.fulltext = idx.rows.iter().any(|r| text(&r[0]) == i.name && text(&r[4]) == "FULLTEXT");
+    }
 
     let fk = drv
         .fetch(
@@ -52,7 +56,7 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
 
     let comment = drv.fetch(None, &format!("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE {filter}"), &[]).await?;
     let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true } })
 }
 
 /// The default as SQL. MariaDB already gives SQL (quoted text, NULL as "NULL"); MySQL gives
