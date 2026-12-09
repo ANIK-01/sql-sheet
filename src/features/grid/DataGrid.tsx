@@ -20,7 +20,12 @@ function showCell(tab: Tab, page: Page, r: number, c: number) {
     try { text = JSON.stringify(JSON.parse(v), null, 2); } catch { /* not JSON */ }
   }
   const type = page.types[c] ? ` · ${page.types[c]}` : '';
-  set({ cell: { title: page.columns[c], text, meta: `Row ${tab.view.offset + r + 1}${type} · ${text.length.toLocaleString()} characters` } });
+  // table cells can be changed in the popup (not views, results or binary values)
+  const binary = /blob|binary|bytea/i.test(page.types[c] ?? '');
+  const edit = canAddRow(tab) && !binary
+    ? { tabId: tab.id, columns: page.columns, row: page.rows[r], column: page.columns[c], value: v === null ? null : cellText(v) }
+    : undefined;
+  set({ cell: { title: page.columns[c], text, meta: `Row ${tab.view.offset + r + 1}${type} · ${text.length.toLocaleString()} characters`, edit } });
 }
 
 /** The sheet: sticky header and row numbers, only visible rows are drawn. */

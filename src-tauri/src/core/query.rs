@@ -284,6 +284,9 @@ mod tests {
         fn delete_first(&self, t: &str, w: &str) -> String {
             format!("DELETE FROM {t} WHERE {w} LIMIT 1")
         }
+        fn update_first(&self, t: &str, s: &str, w: &str) -> String {
+            format!("UPDATE {t} SET {s} WHERE {w} LIMIT 1")
+        }
         fn quote(&self, i: &str) -> String {
             quote_with(i, '"')
         }

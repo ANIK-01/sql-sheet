@@ -208,7 +208,8 @@ export type Change =
   | { kind: 'dropTable'; table: TableRef }
   | { kind: 'emptyTable'; table: TableRef }
   | { kind: 'deleteRows'; table: TableRef; columns: string[]; rows: unknown[][] }
-  | { kind: 'deleteMatching'; table: TableRef; request: PageRequest };
+  | { kind: 'deleteMatching'; table: TableRef; request: PageRequest }
+  | { kind: 'updateCell'; table: TableRef; columns: string[]; row: unknown[]; column: string; value: string | null };
 
 export interface ChangePreview {
   sql: string;

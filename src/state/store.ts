@@ -146,7 +146,13 @@ interface AppState {
   sqlDump: { sourceId: string; db: string; only?: TableRef } | null;
   /** Ticked rows (indexes into the current page), by tab. */
   selection: Record<string, number[]>;
-  cell: { title: string; text: string; meta: string } | null;
+  /** The cell popup. `edit` is set when the cell belongs to a table and can be changed. */
+  cell: {
+    title: string;
+    text: string;
+    meta: string;
+    edit?: { tabId: string; columns: string[]; row: unknown[]; column: string; value: string | null };
+  } | null;
 }
 
 export const useApp = create<AppState>(() => ({

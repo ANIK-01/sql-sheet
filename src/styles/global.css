@@ -230,6 +230,14 @@ input[type="checkbox"], input[type="radio"] { height: auto; }
 .msg { min-height: 20px; margin: 12px 0 0; font-size: 12.5px; white-space: pre-wrap; }
 .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
 .dlg-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.cell-head { display: flex; align-items: center; gap: 8px; min-height: 26px; margin-bottom: 4px; }
+.cell-was { font-weight: 500; color: var(--ink); }
+.cell-edit { width: 100%; min-height: 110px; max-height: 50vh; resize: vertical; font: 12.5px/1.5 var(--mono); padding: 10px 12px; border: 1px solid var(--line2, var(--line)); border-radius: var(--r); background: var(--panel); color: var(--ink); box-sizing: border-box; }
+.cell-edit.changed { border-color: var(--accent); }
+.cell-edit.is-null::placeholder { font-style: italic; }
+.cell-tools { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+.cell-sql { margin-top: 4px; }
+.cell-note { margin: 6px 0 0; }
 .cell-body { font: 12.5px/1.5 var(--mono); background: var(--head); border-radius: var(--r); padding: 12px; max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
 
 .toasts { position: fixed; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 60; max-width: min(440px, calc(100% - 32px)); }

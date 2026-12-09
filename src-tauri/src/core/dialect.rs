@@ -80,6 +80,9 @@ pub trait Dialect: Send + Sync {
     /// Deletes the first row matching `where_sql` (for tables without a primary key).
     fn delete_first(&self, table_sql: &str, where_sql: &str) -> String;
 
+    /// UPDATE of only the first row matching (rows without a primary key).
+    fn update_first(&self, table_sql: &str, set_sql: &str, where_sql: &str) -> String;
+
     /// CREATE DATABASE, or None where the database has no such thing (SQLite).
     fn create_database(&self, _name: &str, _opts: &DatabaseOptions) -> Option<String> {
         None

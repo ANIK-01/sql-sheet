@@ -61,6 +61,22 @@ async fn check(d: &dyn Driver, db: Option<&str>, types: [&str; 4]) {
     let note_at = page.columns.iter().position(|x| x == "note").unwrap();
     assert_eq!(sql_sheet_lib::core::value::to_text(&page.rows[0][note_at]), "it's \\ fine", "default text kept exactly");
 
+    // edit one cell, found by its primary key: text with a quote and a backslash, then NULL
+    let note = |p: &sql_sheet_lib::core::Rows, r: usize| sql_sheet_lib::core::value::to_text(&p.rows[r][note_at]);
+    let plan = change::update_cell(dia, &t, &cols, &page.columns, &page.rows[1], "note", Some("O'Neil \\ ok"), Render::Run).unwrap();
+    assert!(plan.how.contains("primary key"));
+    assert_eq!(run(d, t.db.as_deref(), &plan.statements[0]).await, 1);
+    let readable = change::update_cell(dia, &t, &cols, &page.columns, &page.rows[1], "price", Some("12.5"), Render::Readable).unwrap();
+    assert!(readable.statements[0].starts_with("UPDATE") && readable.statements[0].contains("= 12.5"), "{}", readable.statements[0]);
+    assert!(change::update_cell(dia, &t, &cols, &page.columns, &page.rows[1], "price", Some("abc"), Render::Run).is_err(), "numbers only");
+    let after = d.fetch(t.db.as_deref(), &format!("SELECT * FROM {} ORDER BY {}", dia.table(&t), dia.quote("id")), &[]).await.unwrap();
+    assert_eq!(note(&after, 1), "O'Neil \\ ok");
+    assert_eq!(note(&after, 0), note(&page, 0), "other rows untouched");
+    let plan = change::update_cell(dia, &t, &cols, &after.columns, &after.rows[1], "note", None, Render::Run).unwrap();
+    run(d, t.db.as_deref(), &plan.statements[0]).await;
+    let after = d.fetch(t.db.as_deref(), &format!("SELECT * FROM {} ORDER BY {}", dia.table(&t), dia.quote("id")), &[]).await.unwrap();
+    assert!(after.rows[1][note_at].is_null());
+
     // delete two picked rows by primary key
     let picked = vec![page.rows[0].clone(), page.rows[2].clone()];
     let plan = change::delete_rows(dia, &t, &cols, &page.columns, &picked, Render::Run).unwrap();
@@ -91,6 +107,14 @@ async fn check(d: &dyn Driver, db: Option<&str>, types: [&str; 4]) {
         run(d, t.db.as_deref(), &ins).await;
     }
     let names = vec!["msg".to_string(), "n".to_string()];
+    // without a key, an edit changes only one of two identical rows
+    let plan = change::update_cell(dia, &t, &cols, &names, &[json!("other"), json!(2)], "n", Some("3"), Render::Run).unwrap();
+    assert!(plan.how.contains("no primary key"));
+    assert_eq!(run(d, t.db.as_deref(), &plan.statements[0]).await, 1, "{}", plan.statements[0]);
+    let plan = change::update_cell(dia, &t, &cols, &names, &[json!("same"), json!(null)], "n", Some("7"), Render::Run).unwrap();
+    assert_eq!(run(d, t.db.as_deref(), &plan.statements[0]).await, 1, "{}", plan.statements[0]);
+    let plan = change::update_cell(dia, &t, &cols, &names, &[json!("same"), json!(7)], "n", None, Render::Run).unwrap();
+    run(d, t.db.as_deref(), &plan.statements[0]).await;
     let plan = change::delete_rows(dia, &t, &cols, &names, &[vec![json!("same"), json!(null)]], Render::Run).unwrap();
     assert!(plan.how.contains("no primary key"));
     for s in &plan.statements {

@@ -2,7 +2,7 @@
 //! (shown, with Copy SQL, before anything runs) and then applied.
 
 use super::App;
-use crate::core::change::{self, DeletePlan};
+use crate::core::change::{self, RowPlan};
 use crate::core::query::Render;
 use crate::core::{Cell, DatabaseOptions, PageRequest, QueryOutcome, TableDef, TableRef};
 use crate::error::{AppError, AppResult};
@@ -21,6 +21,9 @@ pub enum Change {
     DeleteRows { table: TableRef, columns: Vec<String>, rows: Vec<Vec<Cell>> },
     /// Every row matching the grid's filters.
     DeleteMatching { table: TableRef, request: PageRequest },
+    /// One cell edited in its popup: the row as shown (`columns`, `row`), the column and its new
+    /// value (None = NULL).
+    UpdateCell { table: TableRef, columns: Vec<String>, row: Vec<Cell>, column: String, value: Option<String> },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,12 +63,17 @@ async fn statements(src: &Source, change: &Change, render: Render) -> AppResult<
         Change::EmptyTable { table } => (vec![change::empty_table(d, table)], String::new(), None),
         Change::DeleteRows { table, columns, rows } => {
             let cols = src.columns(table).await?;
-            let DeletePlan { statements, how } = check(change::delete_rows(d, table, &cols, columns, rows, render))?;
+            let RowPlan { statements, how } = check(change::delete_rows(d, table, &cols, columns, rows, render))?;
             (statements, how, None)
         }
         Change::DeleteMatching { table, request } => {
             let cols = src.columns(table).await?;
             (vec![check(change::delete_matching(d, table, &cols, request, render))?], String::new(), None)
+        }
+        Change::UpdateCell { table, columns, row, column, value } => {
+            let cols = src.columns(table).await?;
+            let RowPlan { statements, how } = check(change::update_cell(d, table, &cols, columns, row, column, value.as_deref(), render))?;
+            (statements, how, None)
         }
     })
 }
@@ -75,7 +83,7 @@ fn run_db(change: &Change) -> Option<String> {
     match change {
         Change::CreateDatabase { .. } | Change::DropDatabase { .. } => None,
         Change::CreateTable { db, .. } => db.clone(),
-        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } => table.db.clone(),
+        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } | Change::UpdateCell { table, .. } => table.db.clone(),
     }
 }
 
@@ -90,6 +98,7 @@ pub async fn preview(app: &App, source_id: &str, change: &Change) -> AppResult<P
             r.rows.first().and_then(|r| r.first()).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
         }
         Change::DeleteRows { rows, .. } => Some(rows.len() as u64),
+        Change::UpdateCell { .. } => Some(1),
         _ => None,
     };
     Ok(Preview { sql: stmts.join("\n"), note, count })
@@ -110,6 +119,9 @@ pub async fn apply(app: &App, source_id: &str, change: &Change) -> AppResult<App
         }
     }
     src.forget_cached();
+    if matches!(change, Change::UpdateCell { .. }) && affected == 0 {
+        return Ok(Applied { affected, table, note: "No row changed. It may already hold this value, or it was changed or deleted since the page loaded: refresh to check.".into() });
+    }
     let note = if src.info.temporary_copy {
         "Changed in the temporary copy only. Your file is not changed; export to keep it.".to_string()
     } else {

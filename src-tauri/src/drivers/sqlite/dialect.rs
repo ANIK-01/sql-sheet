@@ -26,6 +26,9 @@ impl Dialect for SqliteDialect {
     fn empty_table(&self, table_sql: &str) -> String {
         format!("DELETE FROM {table_sql}")
     }
+    fn update_first(&self, table_sql: &str, set_sql: &str, where_sql: &str) -> String {
+        format!("UPDATE {table_sql}\nSET {set_sql}\nWHERE rowid IN (SELECT rowid FROM {table_sql} WHERE {where_sql} LIMIT 1)")
+    }
     fn delete_first(&self, table_sql: &str, where_sql: &str) -> String {
         format!("DELETE FROM {table_sql} WHERE rowid IN (SELECT rowid FROM {table_sql} WHERE {where_sql} LIMIT 1)")
     }
