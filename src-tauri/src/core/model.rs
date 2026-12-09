@@ -225,3 +225,74 @@ pub enum DumpEnc {
     /// The database already wrote the SQL literal (SQLite's quote()).
     Literal,
 }
+
+/// A table's structure tab: columns with comments, indexes, foreign keys, table comment.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableStructure {
+    pub columns: Vec<StructureColumn>,
+    pub indexes: Vec<IndexInfo>,
+    pub foreign_keys: Vec<ForeignKeyInfo>,
+    pub comment: String,
+    /// The database keeps comments (SQLite doesn't).
+    pub has_comments: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureColumn {
+    #[serde(flatten)]
+    pub column: Column,
+    pub comment: String,
+    /// auto_increment, identity, generated…, as a short word for the Default column.
+    pub extra: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexInfo {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub unique: bool,
+    pub primary: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignKeyInfo {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub ref_table: String,
+    pub ref_columns: Vec<String>,
+}
+
+impl IndexInfo {
+    /// Rows of (index, unique, primary, column), ordered, folded into one entry per index.
+    pub fn group(rows: impl IntoIterator<Item = (String, bool, bool, String)>) -> Vec<IndexInfo> {
+        let mut out: Vec<IndexInfo> = Vec::new();
+        for (name, unique, primary, column) in rows {
+            match out.last_mut() {
+                Some(last) if last.name == name => last.columns.push(column),
+                _ => out.push(IndexInfo { name, columns: vec![column], unique, primary }),
+            }
+        }
+        out
+    }
+}
+
+impl ForeignKeyInfo {
+    /// Rows of (key, column, referenced table, referenced column), ordered, one entry per key.
+    pub fn group(rows: impl IntoIterator<Item = (String, String, String, String)>) -> Vec<ForeignKeyInfo> {
+        let mut out: Vec<ForeignKeyInfo> = Vec::new();
+        for (name, column, ref_table, ref_column) in rows {
+            match out.last_mut() {
+                Some(last) if last.name == name => {
+                    last.columns.push(column);
+                    last.ref_columns.push(ref_column);
+                }
+                _ => out.push(ForeignKeyInfo { name, columns: vec![column], ref_table, ref_columns: vec![ref_column] }),
+            }
+        }
+        out
+    }
+}

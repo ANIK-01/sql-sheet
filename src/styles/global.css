@@ -416,3 +416,26 @@ button.link.muted-link { color: var(--ink3); }
 .dump-note { margin: 10px 0 0; }
 .dump-sql { max-height: 220px; white-space: pre; }
 .dump-path { word-break: break-all; }
+
+/* Data / Structure switch and the structure tab */
+.mode-switch { display: inline-flex; border: 1px solid var(--line2, var(--line)); border-radius: var(--r); overflow: hidden; flex: none; }
+.mode-switch button { border: 0; border-radius: 0; height: 26px; padding: 0 12px; background: none; color: var(--ink2); font-size: 12px; }
+.mode-switch button + button { border-left: 1px solid var(--line); }
+.mode-switch button.on { background: var(--accent-bg); color: var(--accent-ink); }
+.st-wrap { flex: 1; overflow: auto; padding: 12px 14px 24px; }
+.st-comment { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+.st-grid { border-collapse: separate; border-spacing: 0; font-size: 12.5px; width: 100%; max-width: 1100px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.st-grid th, .st-grid td { text-align: left; padding: 0 10px; height: 30px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.st-grid tbody tr:last-child td { border-bottom: 0; }
+.st-grid th { background: var(--head); font-weight: 600; }
+.st-grid td.mono { font-family: var(--mono); font-size: 12px; }
+.st-grid td.st-name { font-weight: 500; }
+.st-grid td.st-c { white-space: normal; color: var(--ink2); min-width: 160px; }
+.st-extra { margin-left: 6px; font-family: inherit; font-size: 11px; color: var(--ink3); }
+.st-key { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-right: 4px; background: var(--head); color: var(--ink2); }
+.st-key.pk { background: var(--accent-bg); color: var(--accent-ink); }
+.st-key.fk { background: var(--ok-bg); color: var(--ok); }
+.st-lists { display: flex; gap: 40px; flex-wrap: wrap; margin-top: 16px; font-size: 12.5px; }
+.st-lists h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.st-line { padding: 2px 0; }
+.st-sql { max-height: 55vh; white-space: pre; }

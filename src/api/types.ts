@@ -268,3 +268,13 @@ export interface DumpInfo {
   rows: number;
   seconds: number;
 }
+
+/** The structure tab of a table. */
+export interface TableStructure {
+  columns: (Column & { primary: boolean; comment: string; extra: string })[];
+  indexes: { name: string; columns: string[]; unique: boolean; primary: boolean }[];
+  foreignKeys: { name: string; columns: string[]; refTable: string; refColumns: string[] }[];
+  comment: string;
+  /** The database keeps comments (SQLite doesn't). */
+  hasComments: boolean;
+}

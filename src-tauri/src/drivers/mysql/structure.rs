@@ -1,0 +1,45 @@
+//! The structure tab for MySQL: information_schema, with comments.
+
+use super::dialect::MySqlDialect;
+use super::MySqlDriver;
+use crate::core::{value, Dialect, Driver, ForeignKeyInfo, IndexInfo, StructureColumn, TableRef, TableStructure};
+use crate::error::AppResult;
+
+pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStructure> {
+    let lit = |s: &str| MySqlDialect.inline_text(s).unwrap_or_default();
+    let filter = format!("TABLE_SCHEMA = {} AND TABLE_NAME = {}", lit(t.db.as_deref().unwrap_or_default()), lit(&t.name));
+    let text = |c: &crate::core::Cell| value::to_text(c);
+
+    let extras = drv.fetch(None, &format!("SELECT COLUMN_NAME, COLUMN_COMMENT, EXTRA FROM information_schema.COLUMNS WHERE {filter} ORDER BY ORDINAL_POSITION"), &[]).await?;
+    let columns = drv
+        .columns(t)
+        .await?
+        .into_iter()
+        .map(|c| {
+            let row = extras.rows.iter().find(|r| text(&r[0]) == c.name);
+            let extra = row.map(|r| text(&r[2])).unwrap_or_default().replace("DEFAULT_GENERATED", "").trim().to_ascii_lowercase().replace('_', " ");
+            StructureColumn { comment: row.map(|r| text(&r[1])).unwrap_or_default(), extra, column: c }
+        })
+        .collect();
+
+    let idx = drv
+        .fetch(None, &format!("SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME FROM information_schema.STATISTICS WHERE {filter} ORDER BY INDEX_NAME <> 'PRIMARY', INDEX_NAME, SEQ_IN_INDEX"), &[])
+        .await?;
+    let indexes = IndexInfo::group(idx.rows.iter().map(|r| (text(&r[0]), text(&r[1]) == "0", text(&r[0]) == "PRIMARY", text(&r[2]))));
+
+    let fk = drv
+        .fetch(
+            None,
+            &format!(
+                "SELECT CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
+                  WHERE {filter} AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION"
+            ),
+            &[],
+        )
+        .await?;
+    let foreign_keys = ForeignKeyInfo::group(fk.rows.iter().map(|r| (text(&r[0]), text(&r[1]), text(&r[2]), text(&r[3]))));
+
+    let comment = drv.fetch(None, &format!("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE {filter}"), &[]).await?;
+    let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true })
+}

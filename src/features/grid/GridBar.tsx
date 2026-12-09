@@ -6,6 +6,7 @@ import { useDebounced } from '../../shared/useDebounced';
 import { refreshTab, setView } from '../tabs/actions';
 import { copyViewSql } from './filters';
 import { canAddRow } from '../edit/actions';
+import { ModeSwitch } from '../structure/ModeSwitch';
 import { set } from '../../state/store';
 
 const SIZES = [50, 100, 250, 500, 1000];
@@ -32,6 +33,7 @@ export function GridBar({ tab }: { tab: Tab }) {
 
   return (
     <div className="gridbar">
+      <ModeSwitch tab={tab} />
       {src && (
         <span className={`badge ${live ? 'live' : 'file'}`} title={src.info.note || undefined}>
           {live ? 'Live · ' : ''}{src.info.version}{src.info.viaSsh ? ' · SSH' : ''}

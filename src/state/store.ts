@@ -44,6 +44,8 @@ export interface Tab {
   ms?: number;
   view: View;
   widths?: Record<string, number>;
+  /** Table tabs: rows (data) or columns and keys (structure). */
+  mode?: 'data' | 'structure';
 }
 
 export interface PageState {

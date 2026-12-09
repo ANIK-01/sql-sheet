@@ -43,6 +43,18 @@ const quoteFor = (driver: string, t: TableRef) => {
   return driver === 'postgres' && t.schema && t.schema !== 'public' ? `${q(t.schema)}.${q(t.name)}` : q(t.name);
 };
 
+/** Shows a table tab's rows or its structure. */
+export function setMode(id: string, mode: 'data' | 'structure') {
+  patchTab(id, { mode });
+  if (mode === 'data') loadPage(id);
+}
+
+/** A new query tab holding `sql`, on the source and database of tab `from`. */
+export function openSqlInQueryTab(from: Tab, sql: string) {
+  const n = get().tabs.filter((t) => t.kind === 'query').length + 1;
+  addTab({ kind: 'query', sourceId: from.sourceId, db: from.db, title: `Query ${n}`, sql, resultId: null });
+}
+
 /** A new query tab on the current source, prefilled from the current table. */
 export function openQueryTab() {
   const s = get();

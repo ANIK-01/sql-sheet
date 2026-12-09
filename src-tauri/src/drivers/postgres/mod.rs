@@ -3,10 +3,11 @@
 mod convert;
 pub mod dialect;
 mod dump;
+mod structure;
 
 use super::{errors, ConnectConfig, DriverInfo, Endpoint};
 use crate::core::value;
-use crate::core::{Script, SchemaObject, TableDdl,
+use crate::core::{Script, SchemaObject, TableDdl, TableStructure,
     Column, Dialect, Driver, Param, QueryOutcome, RowSender, Rows, TableInfo, TableKind, TableRef,
 };
 use crate::error::{AppError, AppResult};
@@ -275,6 +276,10 @@ impl Driver for PgDriver {
     async fn script(&self, db: Option<&str>) -> AppResult<Box<dyn Script + '_>> {
         let conn = self.pool(db).await.acquire().await.map_err(errors::query)?;
         Ok(Box::new(PgScript { conn }))
+    }
+
+    async fn structure(&self, t: &TableRef) -> AppResult<TableStructure> {
+        structure::structure(self, t).await
     }
 
     async fn table_ddl(&self, t: &TableRef) -> AppResult<TableDdl> {

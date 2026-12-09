@@ -5,6 +5,7 @@
 //! - `query`:   the SQL editor
 //! - `export`:  CSV / XLSX of a table, a query result or a whole database
 //! - `export_sql`: SQL dump of a database or chosen tables
+//! - `structure`: the structure tab (columns, keys, comments, CREATE)
 //! - `edit`:    add a row (with the INSERT shown first)
 //! - `change`:  create and delete databases and tables, delete rows (SQL shown first)
 //! - `import_sql`: run a .sql file in a database, statement by statement
@@ -15,6 +16,7 @@ pub mod connect;
 pub mod edit;
 pub mod export;
 pub mod export_sql;
+pub mod structure;
 pub mod import_sql;
 pub mod query;
 

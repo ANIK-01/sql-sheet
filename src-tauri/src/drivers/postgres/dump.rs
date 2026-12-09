@@ -7,7 +7,7 @@ use super::{lit, PgDriver};
 use crate::core::{value, Dialect, Driver, SchemaObject, TableDdl, TableRef};
 use crate::error::AppResult;
 
-fn regclass(t: &TableRef) -> String {
+pub(super) fn regclass(t: &TableRef) -> String {
     let d = PgDialect;
     format!("{}::regclass", lit(&format!("{}.{}", d.quote(t.schema.as_deref().unwrap_or("public")), d.quote(&t.name))))
 }
