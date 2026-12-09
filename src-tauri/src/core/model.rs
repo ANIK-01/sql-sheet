@@ -248,6 +248,8 @@ pub struct StructureCaps {
     pub primary_key: bool,
     /// FULLTEXT indexes.
     pub fulltext: bool,
+    /// Add or remove foreign keys of an existing table.
+    pub foreign_keys: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -289,6 +291,8 @@ pub enum AlterOp {
     /// index_type: index, unique, fulltext or primary. Columns may end in " DESC".
     AddIndex { name: String, index_type: String, columns: Vec<String> },
     DropIndex { name: String },
+    AddForeignKey { name: String, columns: Vec<String>, ref_table: String, ref_schema: String, ref_columns: Vec<String>, on_delete: String, on_update: String },
+    DropForeignKey { name: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -311,7 +315,12 @@ pub struct ForeignKeyInfo {
     pub name: String,
     pub columns: Vec<String>,
     pub ref_table: String,
+    /// Postgres: the referenced table's schema (empty elsewhere).
+    pub ref_schema: String,
     pub ref_columns: Vec<String>,
+    /// CASCADE, RESTRICT, SET NULL, SET DEFAULT or NO ACTION.
+    pub on_delete: String,
+    pub on_update: String,
 }
 
 impl IndexInfo {
@@ -338,7 +347,7 @@ impl ForeignKeyInfo {
                     last.columns.push(column);
                     last.ref_columns.push(ref_column);
                 }
-                _ => out.push(ForeignKeyInfo { name, columns: vec![column], ref_table, ref_columns: vec![ref_column] }),
+                _ => out.push(ForeignKeyInfo { name, columns: vec![column], ref_table, ref_columns: vec![ref_column], ..Default::default() }),
             }
         }
         out

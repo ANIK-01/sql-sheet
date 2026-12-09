@@ -70,7 +70,17 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
         format!("array_to_string(ARRAY(SELECT a.attname FROM unnest(c.{keys}) WITH ORDINALITY k(n, o) JOIN pg_attribute a ON a.attrelid = c.{rel} AND a.attnum = k.n ORDER BY k.o), chr(31))")
     };
     let fk = drv
-        .fetch(db, &format!("SELECT c.conname, {}, c.confrelid::regclass::text, {} FROM pg_constraint c WHERE c.conrelid = {reg} AND c.contype = 'f' ORDER BY c.conname", names("conkey", "conrelid"), names("confkey", "confrelid")), &[])
+        .fetch(
+            db,
+            &format!(
+                "SELECT c.conname, {}, cf.relname, nf.nspname, {}, c.confdeltype::text, c.confupdtype::text
+                   FROM pg_constraint c JOIN pg_class cf ON cf.oid = c.confrelid JOIN pg_namespace nf ON nf.oid = cf.relnamespace
+                  WHERE c.conrelid = {reg} AND c.contype = 'f' ORDER BY c.conname",
+                names("conkey", "conrelid"),
+                names("confkey", "confrelid")
+            ),
+            &[],
+        )
         .await?;
     let foreign_keys = fk
         .rows
@@ -79,11 +89,26 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
             name: text(&r[0]),
             columns: text(&r[1]).split(SEP).map(String::from).collect(),
             ref_table: text(&r[2]),
-            ref_columns: text(&r[3]).split(SEP).map(String::from).collect(),
+            ref_schema: text(&r[3]),
+            ref_columns: text(&r[4]).split(SEP).map(String::from).collect(),
+            on_delete: action(&text(&r[5])),
+            on_update: action(&text(&r[6])),
         })
         .collect();
 
     let comment = drv.fetch(db, &format!("SELECT COALESCE(obj_description({reg}, 'pg_class'), '')"), &[]).await?;
     let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: false } })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: false, foreign_keys: true } })
+}
+
+/// pg_constraint's one-letter action as SQL.
+fn action(code: &str) -> String {
+    match code {
+        "c" => "CASCADE",
+        "r" => "RESTRICT",
+        "n" => "SET NULL",
+        "d" => "SET DEFAULT",
+        _ => "NO ACTION",
+    }
+    .into()
 }

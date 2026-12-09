@@ -2,7 +2,7 @@
 //! AUTO_INCREMENT, ON UPDATE and the collation are kept.
 
 use super::dialect::MySqlDialect;
-use crate::core::alter::{check_all, current, index, index_columns, is_text_type, Check};
+use crate::core::alter::{check_all, current, foreign_key, index, index_columns, is_text_type, Check};
 use crate::core::{AlterOp, ColumnSpec, Dialect, StructureColumn, TableRef, TableStructure};
 
 fn definition(s: &ColumnSpec, was: Option<&StructureColumn>) -> String {
@@ -55,6 +55,10 @@ pub fn alter_table(d: &MySqlDialect, tref: &TableRef, t: &TableStructure, ops: &
                         _ => format!("ALTER TABLE {table} ADD INDEX {} ({cols});", d.quote(name)),
                     }
                 }
+                AlterOp::AddForeignKey { name, columns, ref_table, ref_columns, on_delete, on_update, .. } => {
+                    format!("ALTER TABLE {table} ADD CONSTRAINT {} {};", d.quote(name), foreign_key(d, columns, &d.quote(ref_table), ref_columns, on_delete, on_update))
+                }
+                AlterOp::DropForeignKey { name } => format!("ALTER TABLE {table} DROP FOREIGN KEY {};", d.quote(name)),
                 AlterOp::DropIndex { name } => {
                     if index(t, name)?.primary {
                         format!("ALTER TABLE {table} DROP PRIMARY KEY;")

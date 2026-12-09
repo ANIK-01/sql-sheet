@@ -91,6 +91,7 @@ async fn mysql_structure() {
     check(&d.structure(&t).await.unwrap(), true);
     edit(d.as_ref(), &t, "varchar(40)", true).await;
     indexes(d.as_ref(), &t).await;
+    foreign_keys(d.as_ref(), &t).await;
     exec(d.as_ref(), None, "DROP DATABASE sqlsheet_st").await;
 }
 
@@ -115,6 +116,7 @@ async fn postgres_structure() {
     check(&d.structure(&t).await.unwrap(), true);
     edit(d.as_ref(), &t, "character varying(40)", true).await;
     indexes(d.as_ref(), &t).await;
+    foreign_keys(d.as_ref(), &t).await;
     d.release_db("sqlsheet_st").await;
     let _ = d.run(None, "DROP DATABASE sqlsheet_st WITH (FORCE)", 0).await;
 }
@@ -191,4 +193,28 @@ async fn indexes(d: &dyn Driver, t: &TableRef) {
     let again = d.structure(t).await.unwrap();
     assert!(!again.indexes.iter().any(|i| i.name == "by_two" || i.name == "one_code"));
     assert!(dia.alter_table(t, &again, &[AlterOp::DropIndex { name: "nope".into() }]).is_err());
+}
+
+/// Change a foreign key's ON DELETE (drop and add again), then remove it.
+async fn foreign_keys(d: &dyn Driver, t: &TableRef) {
+    let dia = d.dialect();
+    let before = d.structure(t).await.unwrap();
+    let f = before.foreign_keys[0].clone();
+    assert!(!f.on_delete.is_empty(), "rules are read");
+    let ops = [
+        AlterOp::DropForeignKey { name: f.name.clone() },
+        AlterOp::AddForeignKey { name: "to_people".into(), columns: f.columns.clone(), ref_table: f.ref_table.clone(), ref_schema: f.ref_schema.clone(), ref_columns: f.ref_columns.clone(), on_delete: "CASCADE".into(), on_update: "NO ACTION".into() },
+    ];
+    for s in dia.alter_table(t, &before, &ops).unwrap() {
+        d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+    }
+    let after = d.structure(t).await.unwrap();
+    assert_eq!(after.foreign_keys.len(), 1);
+    assert_eq!((after.foreign_keys[0].name.as_str(), after.foreign_keys[0].on_delete.as_str()), ("to_people", "CASCADE"));
+    assert!(dia.alter_table(t, &after, &[AlterOp::AddForeignKey { name: "x".into(), columns: vec!["id".into()], ref_table: "people".into(), ref_schema: String::new(), ref_columns: vec![], on_delete: "CASCADE".into(), on_update: "CASCADE".into() }]).is_err(), "column counts must match");
+    assert!(dia.alter_table(t, &after, &[AlterOp::AddForeignKey { name: "x".into(), columns: vec!["id".into()], ref_table: "people".into(), ref_schema: String::new(), ref_columns: vec!["id".into()], on_delete: "DROP TABLE".into(), on_update: "CASCADE".into() }]).is_err(), "only known actions");
+    for s in dia.alter_table(t, &after, &[AlterOp::DropForeignKey { name: "to_people".into() }]).unwrap() {
+        d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap();
+    }
+    assert!(d.structure(t).await.unwrap().foreign_keys.is_empty());
 }

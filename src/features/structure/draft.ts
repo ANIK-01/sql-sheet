@@ -1,4 +1,4 @@
-import type { AlterOp, ColumnSpec, IndexInfo, IndexType, StructureColumn, TableStructure } from '../../api';
+import type { AlterOp, ColumnSpec, ForeignKeyInfo, IndexInfo, IndexType, StructureColumn, TableStructure } from '../../api';
 import { get, set } from '../../state/store';
 
 /** One row of the structure editor: a column as it is (`orig`) and as edited. */
@@ -18,11 +18,28 @@ export interface DraftIndex {
   dropped: boolean;
 }
 
+/** A foreign key as it is and as edited; an edited one is dropped and added again. */
+export interface DraftFk extends Omit<ForeignKeyInfo, never> {
+  key: string;
+  orig?: ForeignKeyInfo;
+  dropped: boolean;
+}
+
 interface Snapshot {
   columns: DraftColumn[];
   comment: string;
   indexes: DraftIndex[];
+  fks: DraftFk[];
 }
+
+const fkFromBase = (f: ForeignKeyInfo): DraftFk => ({ ...f, key: `f:${f.name}`, orig: f, dropped: false });
+
+/** An existing foreign key whose name, columns, target or actions changed. */
+export const fkChanged = (f: DraftFk) => {
+  if (!f.orig || f.dropped) return false;
+  const pick = (x: ForeignKeyInfo) => JSON.stringify([x.name, x.columns, x.refTable, x.refSchema, x.refColumns, x.onDelete, x.onUpdate]);
+  return pick(f) !== pick(f.orig);
+};
 
 export const indexType = (i: IndexInfo): IndexType => (i.primary ? 'primary' : i.fulltext ? 'fulltext' : i.unique ? 'unique' : 'index');
 
@@ -66,7 +83,29 @@ const put = (tabId: string, d: Draft | null) =>
 
 const draftOf = (tabId: string) => get().structureDrafts[tabId];
 
-const snap = (d: Draft): Snapshot => ({ columns: d.columns, comment: d.comment, indexes: d.indexes });
+const snap = (d: Draft): Snapshot => ({ columns: d.columns, comment: d.comment, indexes: d.indexes, fks: d.fks });
+
+/** Adds a foreign key, or changes one (same key). */
+export function saveFk(tabId: string, fk: DraftFk) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  const exists = d.fks.some((f) => f.key === fk.key);
+  put(tabId, { ...d, fks: exists ? d.fks.map((f) => (f.key === fk.key ? fk : f)) : [...d.fks, fk] });
+}
+
+export function toggleDropFk(tabId: string, key: string) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  const f = d.fks.find((x) => x.key === key);
+  if (!f) return;
+  put(tabId, { ...d, fks: f.orig ? d.fks.map((x) => (x.key === key ? { ...fkFromBase(x.orig!), dropped: !x.dropped } : x)) : d.fks.filter((x) => x.key !== key) });
+}
+
+export function undoFk(tabId: string, key: string) {
+  remember(tabId);
+  const d = draftOf(tabId)!;
+  put(tabId, { ...d, fks: d.fks.map((x) => (x.key === key && x.orig ? fkFromBase(x.orig) : x)) });
+}
 
 /** Adds an index, or replaces one being edited (same key). */
 export function saveIndex(tabId: string, index: DraftIndex) {
@@ -94,7 +133,7 @@ export function undoIndex(tabId: string, key: string) {
 
 /** Starts editing from the structure just read (replacing any edits). */
 export function resetDraft(tabId: string, base: TableStructure) {
-  put(tabId, { base, columns: base.columns.map(fromBase), comment: base.comment, indexes: base.indexes.map(indexFromBase), history: [] });
+  put(tabId, { base, columns: base.columns.map(fromBase), comment: base.comment, indexes: base.indexes.map(indexFromBase), fks: base.foreignKeys.map(fkFromBase), history: [] });
 }
 
 /** Saves the current state for Undo; call before an edit starts (focus, toggle, add, remove). */
@@ -163,8 +202,19 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
   if (!d) return { ops: [], count: 0 };
   const ops: AlterOp[] = [];
   let count = 0;
-  // indexes that go or change are dropped first, and made again after the columns
+  // keys and indexes that go or change are dropped first, and made again after the columns
   const later: AlterOp[] = [];
+  const fkLater: AlterOp[] = [];
+  for (const f of d.fks) {
+    const add: AlterOp = { kind: 'addForeignKey', name: f.name, columns: f.columns, refTable: f.refTable, refSchema: f.refSchema, refColumns: f.refColumns, onDelete: f.onDelete, onUpdate: f.onUpdate };
+    if (!f.orig) fkLater.push(add);
+    else if (f.dropped) ops.push({ kind: 'dropForeignKey', name: f.orig.name });
+    else if (fkChanged(f)) {
+      ops.push({ kind: 'dropForeignKey', name: f.orig.name });
+      fkLater.push(add);
+    } else continue;
+    count++;
+  }
   for (const i of d.indexes) {
     const add: AlterOp = { kind: 'addIndex', name: i.name, indexType: i.type, columns: i.columns };
     if (!i.orig) later.push(add);
@@ -191,7 +241,7 @@ export function changesOf(d: Draft | undefined): { ops: AlterOp[]; count: number
       }
     }
   }
-  ops.push(...later);
+  ops.push(...later, ...fkLater);
   if (d.comment !== d.base.comment) {
     ops.push({ kind: 'tableComment', comment: d.comment });
     count++;

@@ -111,6 +111,8 @@ export interface Column {
   default: string | null;
   /** Filled in by the database (auto increment, identity, serial, generated). */
   auto: boolean;
+  /** Part of the primary key. */
+  primary: boolean;
 }
 
 /** One column set in Add row. `value: null` means NULL; columns not sent take their default. */
@@ -270,7 +272,7 @@ export interface DumpInfo {
   seconds: number;
 }
 
-export type StructureColumn = Column & { primary: boolean; comment: string; extra: string; defaultSql: string | null };
+export type StructureColumn = Column & { comment: string; extra: string; defaultSql: string | null };
 
 /** A column as the structure editor sends it. `defaultSql` is SQL as typed; null for none. */
 export interface ColumnSpec {
@@ -287,18 +289,33 @@ export type AlterOp =
   | { kind: 'drop'; column: string }
   | { kind: 'tableComment'; comment: string }
   | { kind: 'addIndex'; name: string; indexType: IndexType; columns: string[] }
-  | { kind: 'dropIndex'; name: string };
+  | { kind: 'dropIndex'; name: string }
+  | { kind: 'addForeignKey'; name: string; columns: string[]; refTable: string; refSchema: string; refColumns: string[]; onDelete: string; onUpdate: string }
+  | { kind: 'dropForeignKey'; name: string };
 
 /** The structure tab of a table. */
 export interface TableStructure {
   columns: StructureColumn[];
   indexes: IndexInfo[];
-  foreignKeys: { name: string; columns: string[]; refTable: string; refColumns: string[] }[];
+  foreignKeys: ForeignKeyInfo[];
   comment: string;
   /** The database keeps comments (SQLite doesn't). */
   hasComments: boolean;
   /** What this database can change here. */
-  caps: { primaryKey: boolean; fulltext: boolean };
+  caps: { primaryKey: boolean; fulltext: boolean; foreignKeys: boolean };
+}
+
+export type FkAction = 'CASCADE' | 'RESTRICT' | 'SET NULL' | 'SET DEFAULT' | 'NO ACTION';
+
+export interface ForeignKeyInfo {
+  name: string;
+  columns: string[];
+  refTable: string;
+  /** Postgres: the referenced table's schema. */
+  refSchema: string;
+  refColumns: string[];
+  onDelete: string;
+  onUpdate: string;
 }
 
 export type IndexType = 'index' | 'unique' | 'fulltext' | 'primary';

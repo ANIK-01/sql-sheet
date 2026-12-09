@@ -3,8 +3,9 @@ import { api, type IndexType } from '../../api';
 import { set, useApp, type Tab } from '../../state/store';
 import { Icon } from '../../shared/Icon';
 import { loadPage } from '../tabs/actions';
-import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, remember, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, remember, saveFk, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
 import { IndexDialog } from './IndexDialog';
+import { ACTIONS, ForeignKeyDialog } from './ForeignKeyDialog';
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
 
@@ -22,6 +23,7 @@ export function StructureView({ tab }: { tab: Tab }) {
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(false);
   const [indexEdit, setIndexEdit] = useState<DraftIndex | 'new' | null>(null);
+  const [addFk, setAddFk] = useState(false);
   const isView = useApp((s) => Object.values(s.sources[tab.sourceId]?.dbs ?? {}).flatMap((d) => d.tables ?? []).some((x) => x.kind === 'view' && x.table.name === tab.table?.name && (x.table.schema ?? null) === (tab.table?.schema ?? null)));
 
   const load = useCallback(async () => {
@@ -41,7 +43,7 @@ export function StructureView({ tab }: { tab: Tab }) {
 
   const { ops, count } = changesOf(draft);
   const data = draft?.base;
-  const caps = data?.caps ?? { primaryKey: false, fulltext: false };
+  const caps = data?.caps ?? { primaryKey: false, fulltext: false, foreignKeys: false };
   const hasPrimary = !!draft?.indexes.some((i) => i.type === 'primary' && !i.dropped);
   const indexTypes: IndexType[] = ['index', 'unique', ...(caps.fulltext ? ['fulltext' as const] : []), ...(caps.primaryKey && (!hasPrimary || (indexEdit !== 'new' && indexEdit?.type === 'primary')) ? ['primary' as const] : [])];
   const editable = !isView;
@@ -194,17 +196,47 @@ export function StructureView({ tab }: { tab: Tab }) {
             </table>
           </>
         )}
-        {data && data.foreignKeys.length > 0 && (
-          <div className="st-lists">
-            {data.foreignKeys.length > 0 && (
-              <div>
-                <h4>Foreign keys</h4>
-                {data.foreignKeys.map((f) => (
-                  <div key={f.name} className="st-line"><b>{f.name}</b> ({f.columns.join(', ')}) → {f.refTable} ({f.refColumns.join(', ')})</div>
-                ))}
-              </div>
-            )}
-          </div>
+        {draft && data && (draft.fks.length > 0 || (editable && caps.foreignKeys)) && (
+          <>
+            <div className="st-sec">
+              <h4><Icon name="link" />Foreign keys</h4>
+              <span className="spacer" />
+              {editable && caps.foreignKeys && <button onClick={() => setAddFk(true)} data-testid="add-fk"><Icon name="plus" />Add foreign key</button>}
+            </div>
+            <table className="st-grid st-ix" data-testid="structure-fks">
+              <thead><tr><th>Name</th><th>Columns</th><th>Points at</th><th>On delete</th><th>On update</th>{editable && caps.foreignKeys && <th className="st-act2" />}</tr></thead>
+              <tbody>
+                {draft.fks.length === 0 && <tr><td colSpan={6} className="muted">No foreign keys</td></tr>}
+                {draft.fks.map((f) => {
+                  const can = editable && caps.foreignKeys && !f.dropped;
+                  const rule = (k: 'onDelete' | 'onUpdate') => (
+                    <td className={f.orig && f[k] !== f.orig[k] && !f.dropped ? 'st-chg' : ''}>
+                      {can ? (
+                        <select className="st-sel" value={f[k]} onChange={(e) => saveFk(tab.id, { ...f, [k]: e.target.value })} data-testid={`fk-${k}-${f.name}`}>
+                          {ACTIONS.map((a) => <option key={a}>{a}</option>)}
+                        </select>
+                      ) : f[k]}
+                    </td>
+                  );
+                  return (
+                    <tr key={f.key} className={f.dropped ? 'dropped' : !f.orig ? 'added' : ''}>
+                      <td className="st-ixname">{f.name}</td>
+                      <td>{f.columns.join(', ')}</td>
+                      <td>{f.refSchema && f.refSchema !== 'public' ? `${f.refSchema}.` : ''}{f.refTable} ({f.refColumns.join(', ')})</td>
+                      {rule('onDelete')}
+                      {rule('onUpdate')}
+                      {editable && caps.foreignKeys && (
+                        <td className="st-act2">
+                          {fkChanged(f) && <button className="st-undo" title="Undo: put the key back as it is" onClick={() => undoFk(tab.id, f.key)}><Icon name="undo" /></button>}
+                          <button className="st-undo" title={f.dropped ? 'Undo remove' : `Remove ${f.name}`} onClick={() => toggleDropFk(tab.id, f.key)} data-testid={`fk-drop-${f.name}`}><Icon name={f.dropped ? 'undo' : 'trash'} /></button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
         )}
         {!data && !error && <div className="grid-empty">Reading structure…</div>}
       </div>
@@ -217,6 +249,7 @@ export function StructureView({ tab }: { tab: Tab }) {
           onClose={() => setIndexEdit(null)}
         />
       )}
+      {addFk && draft && <ForeignKeyDialog tab={tab} columns={draft.columns.filter((c) => !c.dropped).map((c) => c.name)} onClose={() => setAddFk(false)} />}
       {preview && <SqlPreviewDialog tab={tab} ops={ops} count={count} onClose={() => setPreview(false)} />}
     </>
   );

@@ -52,11 +52,27 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
             &[],
         )
         .await?;
-    let foreign_keys = ForeignKeyInfo::group(fk.rows.iter().map(|r| (text(&r[0]), text(&r[1]), text(&r[2]), text(&r[3]))));
+    let mut foreign_keys = ForeignKeyInfo::group(fk.rows.iter().map(|r| (text(&r[0]), text(&r[1]), text(&r[2]), text(&r[3]))));
+    let rules = drv
+        .fetch(
+            None,
+            &format!(
+                "SELECT CONSTRAINT_NAME, DELETE_RULE, UPDATE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = {} AND TABLE_NAME = {}",
+                lit(t.db.as_deref().unwrap_or_default()),
+                lit(&t.name)
+            ),
+            &[],
+        )
+        .await?;
+    for f in &mut foreign_keys {
+        if let Some(r) = rules.rows.iter().find(|r| text(&r[0]) == f.name) {
+            (f.on_delete, f.on_update) = (text(&r[1]), text(&r[2]));
+        }
+    }
 
     let comment = drv.fetch(None, &format!("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE {filter}"), &[]).await?;
     let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
-    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true } })
+    Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true, caps: StructureCaps { primary_key: true, fulltext: true, foreign_keys: true } })
 }
 
 /// The default as SQL. MariaDB already gives SQL (quoted text, NULL as "NULL"); MySQL gives

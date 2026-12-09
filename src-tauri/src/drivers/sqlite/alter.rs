@@ -41,6 +41,7 @@ pub fn alter_table(dia: &SqliteDialect, tref: &TableRef, t: &TableStructure, ops
                     _ => return Err("SQLite can only add plain and unique indexes to an existing table.".into()),
                 });
             }
+            AlterOp::AddForeignKey { .. } | AlterOp::DropForeignKey { .. } => return Err("SQLite can't add or remove foreign keys on an existing table.".into()),
             AlterOp::DropIndex { name } => {
                 let i = index(t, name)?;
                 if i.primary || i.name.starts_with("sqlite_autoindex") {

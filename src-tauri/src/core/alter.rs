@@ -62,6 +62,21 @@ pub fn check_all(t: &TableStructure, ops: &[AlterOp]) -> Check<()> {
             AlterOp::DropIndex { name } => {
                 index(t, name)?;
             }
+            AlterOp::AddForeignKey { name, columns, ref_table, ref_columns, on_delete, on_update, .. } => {
+                if name.trim().is_empty() {
+                    return Err("Enter a name for the foreign key.".into());
+                }
+                if columns.is_empty() || ref_table.is_empty() || columns.len() != ref_columns.len() {
+                    return Err(format!("Foreign key {name}: pick as many referenced columns as columns."));
+                }
+                rule(on_delete)?;
+                rule(on_update)?;
+            }
+            AlterOp::DropForeignKey { name } => {
+                if !t.foreign_keys.iter().any(|f| f.name == *name) {
+                    return Err(format!("No foreign key named {name}. Refresh and try again."));
+                }
+            }
             AlterOp::TableComment { .. } => {}
         }
     }
@@ -97,4 +112,18 @@ pub fn index_columns(d: &dyn Dialect, columns: &[String]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// ON DELETE / ON UPDATE action, checked before it goes into SQL.
+pub fn rule(r: &str) -> Check<&str> {
+    match r {
+        "CASCADE" | "RESTRICT" | "SET NULL" | "SET DEFAULT" | "NO ACTION" => Ok(r),
+        _ => Err(format!("Unknown action {r}.")),
+    }
+}
+
+/// FOREIGN KEY (…) REFERENCES t (…) ON DELETE … ON UPDATE …
+pub fn foreign_key(d: &dyn Dialect, columns: &[String], ref_table_sql: &str, ref_columns: &[String], on_delete: &str, on_update: &str) -> String {
+    let list = |c: &[String]| c.iter().map(|x| d.quote(x)).collect::<Vec<_>>().join(", ");
+    format!("FOREIGN KEY ({}) REFERENCES {ref_table_sql} ({}) ON DELETE {on_delete} ON UPDATE {on_update}", list(columns), list(ref_columns))
 }

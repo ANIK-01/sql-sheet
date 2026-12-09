@@ -23,8 +23,13 @@ pub async fn structure(drv: &SqliteDriver, t: &TableRef) -> AppResult<TableStruc
         indexes.insert(0, IndexInfo { name: "PRIMARY KEY".into(), columns: cols.iter().filter(|c| c.primary).map(|c| c.name.clone()).collect(), unique: true, primary: true, ..Default::default() });
     }
 
-    let fk = drv.fetch(None, &format!("SELECT id, \"from\", \"table\", \"to\" FROM pragma_foreign_key_list({name}) ORDER BY id, seq"), &[]).await?;
-    let foreign_keys = ForeignKeyInfo::group(fk.rows.iter().map(|r| (format!("fk {}", text(&r[0])), text(&r[1]), text(&r[2]), value::opt_text(&r[3]).unwrap_or_default())));
+    let fk = drv.fetch(None, &format!("SELECT id, \"from\", \"table\", \"to\", on_delete, on_update FROM pragma_foreign_key_list({name}) ORDER BY id, seq"), &[]).await?;
+    let mut foreign_keys = ForeignKeyInfo::group(fk.rows.iter().map(|r| (format!("fk {}", text(&r[0])), text(&r[1]), text(&r[2]), value::opt_text(&r[3]).unwrap_or_default())));
+    for f in &mut foreign_keys {
+        if let Some(r) = fk.rows.iter().find(|r| format!("fk {}", text(&r[0])) == f.name) {
+            (f.on_delete, f.on_update) = (text(&r[4]), text(&r[5]));
+        }
+    }
 
     let columns = cols.into_iter().map(|c| StructureColumn { extra: if c.auto { "auto".into() } else { String::new() }, comment: String::new(), default_sql: c.default.clone(), collation: String::new(), column: c }).collect();
     Ok(TableStructure { columns, indexes, foreign_keys, comment: String::new(), has_comments: false, caps: Default::default() })

@@ -1,7 +1,7 @@
 //! Structure edits for Postgres: one statement per thing that changed; comments with COMMENT ON.
 
 use super::dialect::PgDialect;
-use crate::core::alter::{check_all, current, index, index_columns, Check};
+use crate::core::alter::{check_all, current, foreign_key, index, index_columns, Check};
 use crate::core::{AlterOp, Dialect, TableRef, TableStructure};
 
 fn comment(d: &PgDialect, on: String, text: &str) -> String {
@@ -66,6 +66,11 @@ pub fn alter_table(dia: &PgDialect, tref: &TableRef, t: &TableStructure, ops: &[
                     _ => format!("CREATE INDEX {} ON {table} ({cols});", d.quote(name)),
                 });
             }
+            AlterOp::AddForeignKey { name, columns, ref_table, ref_schema, ref_columns, on_delete, on_update } => {
+                let target = if ref_schema.is_empty() || ref_schema == "public" { d.quote(ref_table) } else { format!("{}.{}", d.quote(ref_schema), d.quote(ref_table)) };
+                out.push(format!("ALTER TABLE {table} ADD CONSTRAINT {} {};", d.quote(name), foreign_key(&d, columns, &target, ref_columns, on_delete, on_update)));
+            }
+            AlterOp::DropForeignKey { name } => out.push(format!("ALTER TABLE {table} DROP CONSTRAINT {};", d.quote(name))),
             AlterOp::DropIndex { name } => {
                 let i = index(t, name)?;
                 out.push(if i.constraint || i.primary {
