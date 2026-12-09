@@ -36,7 +36,7 @@ pub async fn structure(drv: &PgDriver, t: &TableRef) -> AppResult<TableStructure
                 _ if c.default.as_deref().is_some_and(|d| d.starts_with("nextval(")) => "serial".into(),
                 _ => String::new(),
             };
-            StructureColumn { comment: row.map(|r| text(&r[1])).unwrap_or_default(), extra, column: c }
+            StructureColumn { comment: row.map(|r| text(&r[1])).unwrap_or_default(), extra, default_sql: c.default.clone(), collation: String::new(), column: c }
         })
         .collect();
 

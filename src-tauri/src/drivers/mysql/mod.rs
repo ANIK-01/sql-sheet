@@ -1,5 +1,6 @@
 //! MySQL and MariaDB servers (XAMPP, Laragon, WAMP, MAMP, Docker, remote, cloud).
 
+mod alter;
 mod convert;
 pub mod dialect;
 mod dump;

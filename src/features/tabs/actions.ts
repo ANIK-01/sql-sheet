@@ -2,6 +2,7 @@ import { api, type Page, type TableRef, type Target } from '../../api';
 import { get, patchTab, set, useApp, type Tab, type View } from '../../state/store';
 import { newId } from '../../shared/format';
 import { loadTables } from '../explorer/actions';
+import { dropDraft, isDirty } from '../structure/draft';
 
 const sameTable = (a?: TableRef, b?: TableRef) => !!a && !!b && a.db === b.db && a.schema === b.schema && a.name === b.name;
 
@@ -69,7 +70,13 @@ export function openQueryTab() {
   return true;
 }
 
-export function closeTab(id: string) {
+/** Closes a tab. One with structure edits not applied asks first, unless `force`. */
+export function closeTab(id: string, force = false) {
+  if (!force && isDirty(id)) {
+    set({ closeAsk: [id] });
+    return;
+  }
+  dropDraft(id);
   set((s) => {
     const i = s.tabs.findIndex((t) => t.id === id);
     const tabs = s.tabs.filter((t) => t.id !== id);
@@ -81,7 +88,9 @@ export function closeTab(id: string) {
 
 /** Closes several tabs at once (right-click menu, close-all button). */
 export function closeTabs(ids: string[]) {
-  ids.forEach(closeTab);
+  const ask = ids.filter(isDirty);
+  ids.filter((id) => !ask.includes(id)).forEach((id) => closeTab(id));
+  if (ask.length) set({ closeAsk: ask });
 }
 
 /** The same table or query in a second tab, with its own filters and page. */
@@ -94,7 +103,7 @@ export function duplicateTab(id: string) {
 }
 
 export function closeTabsOf(sourceId: string) {
-  get().tabs.filter((t) => t.sourceId === sourceId).forEach((t) => closeTab(t.id));
+  get().tabs.filter((t) => t.sourceId === sourceId).forEach((t) => closeTab(t.id, true));
 }
 
 export function targetOf(t: Tab): Target | null {

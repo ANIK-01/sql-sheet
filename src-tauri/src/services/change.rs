@@ -4,7 +4,7 @@
 use super::App;
 use crate::core::change::{self, RowPlan};
 use crate::core::query::Render;
-use crate::core::{Cell, DatabaseOptions, PageRequest, QueryOutcome, TableDef, TableRef};
+use crate::core::{AlterOp, Cell, DatabaseOptions, PageRequest, QueryOutcome, TableDef, TableRef};
 use crate::error::{AppError, AppResult};
 use crate::session::Source;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,8 @@ pub enum Change {
     /// One cell edited in its popup: the row as shown (`columns`, `row`), the column and its new
     /// value (None = NULL).
     UpdateCell { table: TableRef, columns: Vec<String>, row: Vec<Cell>, column: String, value: Option<String> },
+    /// Edits made on the structure tab.
+    AlterTable { table: TableRef, ops: Vec<AlterOp> },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -70,6 +72,10 @@ async fn statements(src: &Source, change: &Change, render: Render) -> AppResult<
             let cols = src.columns(table).await?;
             (vec![check(change::delete_matching(d, table, &cols, request, render))?], String::new(), None)
         }
+        Change::AlterTable { table, ops } => {
+            let current = src.driver.structure(table).await?;
+            (check(d.alter_table(&d.table(table), &current, ops))?, String::new(), None)
+        }
         Change::UpdateCell { table, columns, row, column, value } => {
             let cols = src.columns(table).await?;
             let RowPlan { statements, how } = check(change::update_cell(d, table, &cols, columns, row, column, value.as_deref(), render))?;
@@ -83,7 +89,7 @@ fn run_db(change: &Change) -> Option<String> {
     match change {
         Change::CreateDatabase { .. } | Change::DropDatabase { .. } => None,
         Change::CreateTable { db, .. } => db.clone(),
-        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } | Change::UpdateCell { table, .. } => table.db.clone(),
+        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } | Change::UpdateCell { table, .. } | Change::AlterTable { table, .. } => table.db.clone(),
     }
 }
 
@@ -112,8 +118,18 @@ pub async fn apply(app: &App, source_id: &str, change: &Change) -> AppResult<App
     }
     let db = run_db(change);
     let mut affected = 0;
-    for sql in &stmts {
-        match src.driver.run(db.as_deref(), sql.trim().trim_end_matches(';'), 0).await? {
+    for (i, sql) in stmts.iter().enumerate() {
+        let outcome = src.driver.run(db.as_deref(), sql.trim().trim_end_matches(';'), 0).await;
+        let outcome = match outcome {
+            Ok(o) => o,
+            // say which statement failed, and that the ones before it ran (DDL can't be undone)
+            Err(e) if i > 0 => {
+                src.forget_cached();
+                return Err(AppError::msg(format!("{e}\n\nIt stopped at:\n{sql}\nThe {i} statement(s) before it were applied.")));
+            }
+            Err(e) => return Err(e),
+        };
+        match outcome {
             QueryOutcome::Changed { affected: n, .. } => affected += n,
             QueryOutcome::Rows { .. } => {}
         }

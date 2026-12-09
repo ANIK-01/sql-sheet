@@ -1,7 +1,7 @@
 //! The structure tab against real databases: columns, comments, indexes, foreign keys.
 //! SQLite always runs; MySQL and Postgres run when SQLSHEET_TEST_MYSQL / SQLSHEET_TEST_PG are set.
 
-use sql_sheet_lib::core::{Driver, TableRef, TableStructure};
+use sql_sheet_lib::core::{AlterOp, ColumnSpec, Driver, TableRef, TableStructure};
 use sql_sheet_lib::drivers::{self, sqlite::SqliteDriver, ConnectConfig};
 
 fn server(var: &str, driver: &str) -> Option<ConnectConfig> {
@@ -53,7 +53,21 @@ async fn sqlite_structure() {
         )
         .unwrap();
     let d = SqliteDriver::open(file.to_str().unwrap(), false, false).await.unwrap();
-    check(&d.structure(&TableRef { db: None, schema: None, name: "orders".into() }).await.unwrap(), false);
+    let t = TableRef { db: None, schema: None, name: "orders".into() };
+    check(&d.structure(&t).await.unwrap(), false);
+    // SQLite renames, adds and drops, but can't change a type in place
+    let before = d.structure(&t).await.unwrap();
+    let mut code = spec(&before, "code");
+    code.type_name = "INTEGER".into();
+    assert!(d.dialect().alter_table("\"orders\"", &before, &[AlterOp::Change { column: "code".into(), to: code }]).is_err());
+    let mut total = spec(&before, "total");
+    total.name = "amount".into();
+    let sql = d.dialect().alter_table("\"orders\"", &before, &[AlterOp::Change { column: "total".into(), to: total }, AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: "TEXT".into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } }]).unwrap();
+    for s in &sql {
+        d.run(None, s.trim_end_matches(';'), 0).await.unwrap();
+    }
+    let names: Vec<String> = d.structure(&t).await.unwrap().columns.into_iter().map(|c| c.column.name).collect();
+    assert_eq!(names, ["id", "customer_id", "code", "amount", "note"]);
     d.close().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -72,7 +86,9 @@ async fn mysql_structure() {
             FOREIGN KEY (customer_id) REFERENCES sqlsheet_st.people (id)) COMMENT 'Customer orders'",
     )
     .await;
-    check(&d.structure(&TableRef { db: Some("sqlsheet_st".into()), schema: None, name: "orders".into() }).await.unwrap(), true);
+    let t = TableRef { db: Some("sqlsheet_st".into()), schema: None, name: "orders".into() };
+    check(&d.structure(&t).await.unwrap(), true);
+    edit(d.as_ref(), &t, "varchar(40)", true).await;
     exec(d.as_ref(), None, "DROP DATABASE sqlsheet_st").await;
 }
 
@@ -93,7 +109,57 @@ async fn postgres_structure() {
          COMMENT ON COLUMN orders.total IS 'Incl. tax, it''s USD'",
     )
     .await;
-    check(&d.structure(&TableRef { db: db.map(String::from), schema: Some("public".into()), name: "orders".into() }).await.unwrap(), true);
+    let t = TableRef { db: db.map(String::from), schema: Some("public".into()), name: "orders".into() };
+    check(&d.structure(&t).await.unwrap(), true);
+    edit(d.as_ref(), &t, "character varying(40)", true).await;
     d.release_db("sqlsheet_st").await;
     let _ = d.run(None, "DROP DATABASE sqlsheet_st WITH (FORCE)", 0).await;
+}
+
+fn spec(s: &TableStructure, name: &str) -> ColumnSpec {
+    let c = s.columns.iter().find(|c| c.column.name == name).unwrap();
+    ColumnSpec { name: c.column.name.clone(), type_name: c.column.type_name.clone(), nullable: c.column.nullable, default_sql: c.default_sql.clone(), comment: c.comment.clone() }
+}
+
+/// Rename, change type/NULL/default/comment, add and drop columns, table comment; then read back.
+async fn edit(d: &dyn Driver, t: &TableRef, text_type: &str, comments: bool) {
+    let dia = d.dialect();
+    let table = dia.table(t);
+    let before = d.structure(t).await.unwrap();
+    let mut total = spec(&before, "total");
+    total.name = "amount".into();
+    total.default_sql = Some("1.5".into());
+    total.comment = if comments { "Paid, it's \\ tax".into() } else { String::new() };
+    total.nullable = false;
+    let mut code = spec(&before, "code");
+    code.type_name = text_type.into();
+    let ops = vec![
+        AlterOp::Change { column: "total".into(), to: total },
+        AlterOp::Change { column: "code".into(), to: code },
+        AlterOp::Add { to: ColumnSpec { name: "note".into(), type_name: text_type.into(), nullable: true, default_sql: Some("'n/a'".into()), comment: String::new() } },
+    ];
+    let ops: Vec<AlterOp> = if comments { ops.into_iter().chain([AlterOp::TableComment { comment: "Renamed".into() }]).collect() } else { ops };
+    let sql = dia.alter_table(&table, &before, &ops).unwrap();
+    for s in &sql {
+        d.run(t.db.as_deref(), s.trim_end_matches(';'), 0).await.unwrap_or_else(|e| panic!("{s}\n{e}"));
+    }
+    let after = d.structure(t).await.unwrap();
+    let names: Vec<&str> = after.columns.iter().map(|c| c.column.name.as_str()).collect();
+    assert_eq!(names, ["id", "customer_id", "code", "amount", "note"], "{sql:?}");
+    let amount = after.columns.iter().find(|c| c.column.name == "amount").unwrap();
+    assert!(!amount.column.nullable);
+    assert!(amount.default_sql.as_deref().unwrap_or_default().contains("1.5"), "{:?}", amount.default_sql);
+    assert!(after.columns[0].extra.len() > 0, "id still fills itself");
+    if comments {
+        assert_eq!(amount.comment, "Paid, it's \\ tax");
+        assert_eq!(after.comment, "Renamed");
+    }
+    // nothing changed when the same structure comes back; a drop removes the column
+    let sql = dia.alter_table(&table, &after, &[AlterOp::Drop { column: "note".into() }]).unwrap();
+    d.run(t.db.as_deref(), sql[0].trim_end_matches(';'), 0).await.unwrap();
+    assert_eq!(d.structure(t).await.unwrap().columns.len(), 4);
+    // two columns with one name are refused before anything runs
+    let mut dup = spec(&after, "code");
+    dup.name = "amount".into();
+    assert!(dia.alter_table(&table, &after, &[AlterOp::Change { column: "code".into(), to: dup }]).is_err());
 }

@@ -209,7 +209,8 @@ export type Change =
   | { kind: 'emptyTable'; table: TableRef }
   | { kind: 'deleteRows'; table: TableRef; columns: string[]; rows: unknown[][] }
   | { kind: 'deleteMatching'; table: TableRef; request: PageRequest }
-  | { kind: 'updateCell'; table: TableRef; columns: string[]; row: unknown[]; column: string; value: string | null };
+  | { kind: 'updateCell'; table: TableRef; columns: string[]; row: unknown[]; column: string; value: string | null }
+  | { kind: 'alterTable'; table: TableRef; ops: AlterOp[] };
 
 export interface ChangePreview {
   sql: string;
@@ -269,9 +270,26 @@ export interface DumpInfo {
   seconds: number;
 }
 
+export type StructureColumn = Column & { primary: boolean; comment: string; extra: string; defaultSql: string | null };
+
+/** A column as the structure editor sends it. `defaultSql` is SQL as typed; null for none. */
+export interface ColumnSpec {
+  name: string;
+  typeName: string;
+  nullable: boolean;
+  defaultSql: string | null;
+  comment: string;
+}
+
+export type AlterOp =
+  | { kind: 'change'; column: string; to: ColumnSpec }
+  | { kind: 'add'; to: ColumnSpec }
+  | { kind: 'drop'; column: string }
+  | { kind: 'tableComment'; comment: string };
+
 /** The structure tab of a table. */
 export interface TableStructure {
-  columns: (Column & { primary: boolean; comment: string; extra: string })[];
+  columns: StructureColumn[];
   indexes: { name: string; columns: string[]; unique: boolean; primary: boolean }[];
   foreignKeys: { name: string; columns: string[]; refTable: string; refColumns: string[] }[];
   comment: string;

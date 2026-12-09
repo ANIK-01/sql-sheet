@@ -146,6 +146,10 @@ interface AppState {
   sqlImport: { sourceId: string; db: string; path: string } | null;
   /** Export as SQL: a database, or one table of it (`only`). */
   sqlDump: { sourceId: string; db: string; only?: TableRef } | null;
+  /** Structure edits not applied yet, by tab. */
+  structureDrafts: Record<string, import('../features/structure/draft').Draft>;
+  /** Tabs waiting to close that have structure edits: ask first. */
+  closeAsk: string[] | null;
   /** Ticked rows (indexes into the current page), by tab. */
   selection: Record<string, number[]>;
   /** The cell popup. `edit` is set when the cell belongs to a table and can be changed. */
@@ -181,6 +185,8 @@ export const useApp = create<AppState>(() => ({
   newDb: null,
   newTable: null,
   selection: {},
+  structureDrafts: {},
+  closeAsk: null,
   sqlImport: null,
   sqlDump: null,
   cell: null,

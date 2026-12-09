@@ -246,6 +246,34 @@ pub struct StructureColumn {
     pub comment: String,
     /// auto_increment, identity, generated…, as a short word for the Default column.
     pub extra: String,
+    /// The default as SQL (quoted text, a number, an expression), ready to edit and run.
+    pub default_sql: Option<String>,
+    /// MySQL: the column's collation, kept when the column is changed.
+    #[serde(skip)]
+    pub collation: String,
+}
+
+/// A column as the structure editor wants it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnSpec {
+    pub name: String,
+    pub type_name: String,
+    pub nullable: bool,
+    /// SQL, as typed (`'new'`, `0`, `CURRENT_TIMESTAMP`); None for no default.
+    pub default_sql: Option<String>,
+    pub comment: String,
+}
+
+/// One edit on the structure tab.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum AlterOp {
+    /// `column` (its current name) becomes `to`.
+    Change { column: String, to: ColumnSpec },
+    Add { to: ColumnSpec },
+    Drop { column: String },
+    TableComment { comment: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

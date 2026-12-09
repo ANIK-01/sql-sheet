@@ -1,5 +1,5 @@
 use crate::core::dialect::{quote_with, Dialect};
-use crate::core::{DumpEnc, TableRef};
+use crate::core::{AlterOp, TableStructure, DumpEnc, TableRef};
 
 pub struct SqliteDialect;
 
@@ -25,6 +25,9 @@ impl Dialect for SqliteDialect {
     }
     fn empty_table(&self, table_sql: &str) -> String {
         format!("DELETE FROM {table_sql}")
+    }
+    fn alter_table(&self, table_sql: &str, current: &TableStructure, ops: &[AlterOp]) -> Result<Vec<String>, String> {
+        super::alter::alter_table(table_sql, current, ops)
     }
     fn update_first(&self, table_sql: &str, set_sql: &str, where_sql: &str) -> String {
         format!("UPDATE {table_sql}\nSET {set_sql}\nWHERE rowid IN (SELECT rowid FROM {table_sql} WHERE {where_sql} LIMIT 1)")

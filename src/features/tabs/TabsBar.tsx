@@ -2,6 +2,7 @@ import { get, useApp, type MenuItem } from '../../state/store';
 import { Icon } from '../../shared/Icon';
 import { openMenu } from '../../shared/Menu';
 import { activate, closeTab, closeTabs, duplicateTab } from './actions';
+import { changesOf } from '../structure/draft';
 
 /** Right-click on a tab: close it, the others, those on one side, or all; or duplicate it. */
 function tabMenu(id: string): MenuItem[] {
@@ -21,6 +22,7 @@ export function TabsBar() {
   const tabs = useApp((s) => s.tabs);
   const active = useApp((s) => s.activeTab);
   const sources = useApp((s) => s.sources);
+  const drafts = useApp((s) => s.structureDrafts);
   return (
     <div className="tabs-row">
       <nav className="tabs">
@@ -39,7 +41,9 @@ export function TabsBar() {
             >
               <Icon name={t.kind === 'query' ? 'code' : t.kind === 'db' ? 'db' : 'table'} />
               <span className="t">{label}</span>
-              <button className="close" title="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}><Icon name="x" /></button>
+              <button className={`close${changesOf(drafts[t.id]).count ? ' dirty' : ''}`} title={changesOf(drafts[t.id]).count ? 'Structure changes not applied. Close tab' : 'Close tab'} onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}>
+                {changesOf(drafts[t.id]).count ? <span className="dot" /> : <Icon name="x" />}
+              </button>
             </div>
           );
         })}

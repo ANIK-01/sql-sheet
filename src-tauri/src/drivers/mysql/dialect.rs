@@ -1,5 +1,5 @@
 use crate::core::dialect::{quote_with, Dialect};
-use crate::core::DatabaseOptions;
+use crate::core::{AlterOp, TableStructure, DatabaseOptions};
 
 pub struct MySqlDialect;
 
@@ -23,6 +23,9 @@ impl Dialect for MySqlDialect {
     }
     fn auto_column(&self, type_sql: &str) -> String {
         format!("{type_sql} NOT NULL AUTO_INCREMENT")
+    }
+    fn alter_table(&self, table_sql: &str, current: &TableStructure, ops: &[AlterOp]) -> Result<Vec<String>, String> {
+        super::alter::alter_table(table_sql, current, ops)
     }
     fn update_first(&self, table_sql: &str, set_sql: &str, where_sql: &str) -> String {
         format!("UPDATE {table_sql}\nSET {set_sql}\nWHERE {where_sql}\nLIMIT 1")

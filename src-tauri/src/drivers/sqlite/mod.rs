@@ -2,6 +2,7 @@
 //! engine built into the app. Only the rows on screen are read, so any file size works.
 //! Also used for the temporary copy that .sql, CSV and XLSX files are imported into.
 
+mod alter;
 mod convert;
 pub mod dialect;
 mod dump;

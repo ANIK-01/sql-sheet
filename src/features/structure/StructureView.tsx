@@ -1,30 +1,59 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type TableStructure } from '../../api';
-import type { Tab } from '../../state/store';
+import { api } from '../../api';
+import { set, useApp, type Tab } from '../../state/store';
 import { Icon } from '../../shared/Icon';
+import { loadPage } from '../tabs/actions';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, remember, resetDraft, setTableComment, toggleDrop, undoField, undoLast, type DraftColumn, type Field } from './draft';
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
 
-/** The structure tab: columns with type, NULL, default, key and comment; indexes and foreign keys. */
+const TYPES: Record<string, string[]> = {
+  mysql: ['int(11)', 'bigint(20)', 'tinyint(1)', 'decimal(10,2)', 'double', 'varchar(255)', 'text', 'longtext', 'date', 'datetime', 'timestamp', 'time', 'json', 'blob'],
+  postgres: ['integer', 'bigint', 'smallint', 'numeric(10,2)', 'double precision', 'boolean', 'text', 'character varying(255)', 'date', 'timestamp without time zone', 'timestamp with time zone', 'jsonb', 'uuid', 'bytea'],
+  sqlite: ['INTEGER', 'TEXT', 'REAL', 'NUMERIC', 'BLOB'],
+};
+
+/** The structure tab: columns (editable), keys, indexes, comments; Preview SQL and Apply. */
 export function StructureView({ tab }: { tab: Tab }) {
-  const [data, setData] = useState<TableStructure | null>(null);
+  const draft = useApp((s) => s.structureDrafts[tab.id]);
+  const driver = useApp((s) => s.sources[tab.sourceId]?.info.driver ?? '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(false);
+  const isView = useApp((s) => Object.values(s.sources[tab.sourceId]?.dbs ?? {}).flatMap((d) => d.tables ?? []).some((x) => x.kind === 'view' && x.table.name === tab.table?.name && (x.table.schema ?? null) === (tab.table?.schema ?? null)));
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       await api.browse.refresh(tab.sourceId).catch(() => undefined);
-      setData(await api.structure.get(tab.sourceId, tab.table!));
+      resetDraft(tab.id, await api.structure.get(tab.sourceId, tab.table!));
     } catch (e) {
       setError(String((e as Error).message ?? e));
     } finally {
       setLoading(false);
     }
-  }, [tab.sourceId, tab.table]);
-  useEffect(() => { load(); }, [load]);
+  }, [tab.id, tab.sourceId, tab.table]);
+  // keep edits made earlier (the tab may have been hidden); read the structure only the first time
+  useEffect(() => { if (!draft) load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { ops, count } = changesOf(draft);
+  const data = draft?.base;
+  const editable = !isView;
+
+  const apply = () =>
+    set({
+      confirm: {
+        sourceId: tab.sourceId,
+        change: { kind: 'alterTable', table: tab.table!, ops },
+        title: `Apply ${count} change${count === 1 ? '' : 's'} to ${tab.title}?`,
+        warning: 'Changing a type or removing a column can lose data. The statements run one by one and can\'t be undone.',
+        typeToConfirm: null,
+        button: 'Apply',
+        done: 'Structure changed',
+        after: () => { load(); loadPage(tab.id); },
+      },
+    });
 
   const keyOf = (name: string) => {
     if (!data) return [];
@@ -39,39 +68,96 @@ export function StructureView({ tab }: { tab: Tab }) {
     return tags;
   };
 
+  /** An input that shows it changed and offers to put the old value back. */
+  const cellInput = (c: DraftColumn, f: Exclude<Field, 'nullable'>, extra?: { mono?: boolean; list?: string; placeholder?: string }) => {
+    const changed = fieldChanged(c, f);
+    const value = f === 'defaultSql' ? c.defaultSql ?? '' : c[f];
+    return (
+      <div className={`st-cell${changed ? ' changed' : ''}`}>
+        <input
+          className={`st-in${extra?.mono ? ' mono' : ''}`}
+          value={value}
+          list={extra?.list}
+          placeholder={extra?.placeholder}
+          spellCheck={false}
+          disabled={!editable || c.dropped}
+          onFocus={() => remember(tab.id)}
+          onChange={(e) => editColumn(tab.id, c.key, { [f]: f === 'defaultSql' ? (e.target.value === '' ? null : e.target.value) : e.target.value })}
+          data-testid={`st-${f}-${c.orig?.name ?? c.key}`}
+        />
+        {changed && <button className="st-undo" title={`Undo: was ${String((f === 'name' ? c.orig!.name : c.orig![f]) ?? 'none') || 'empty'}`} onClick={() => undoField(tab.id, c.key, f)}><Icon name="undo" /></button>}
+      </div>
+    );
+  };
+
   return (
     <>
       <div className="gridbar">
         <ModeSwitch tab={tab} />
         <span className="muted small">{data ? `${data.columns.length} column${data.columns.length === 1 ? '' : 's'}` : ''}</span>
         <span className="spacer" />
-        <button className="icon" onClick={load} disabled={loading} title="Refresh: read the structure again" data-testid="refresh-structure"><Icon name="refresh" /></button>
-        <button onClick={() => setPreview(true)} data-testid="preview-sql"><Icon name="code" />Preview SQL</button>
+        <button className="icon" onClick={load} disabled={loading} title={count ? 'Refresh: read the structure again (your changes are discarded)' : 'Refresh: read the structure again'} data-testid="refresh-structure"><Icon name="refresh" /></button>
+        {editable && <button onClick={() => addColumn(tab.id)} disabled={!data} data-testid="add-column"><Icon name="plus" />Add column</button>}
+        <button onClick={() => setPreview(true)} disabled={!data} data-testid="preview-sql"><Icon name="code" />Preview SQL</button>
       </div>
+      {count > 0 && (
+        <div className="st-pending" data-testid="structure-pending">
+          <b>{count} change{count === 1 ? '' : 's'}</b>
+          <span className="spacer" />
+          <button onClick={() => undoLast(tab.id)} title="Undo the last change" data-testid="structure-undo"><Icon name="undo" />Undo</button>
+          <button onClick={() => discard(tab.id)} data-testid="structure-discard">Discard all</button>
+          <button className="primary" onClick={apply} data-testid="structure-apply"><Icon name="check" />Apply</button>
+        </div>
+      )}
       <div className="st-wrap">
         {error && <div className="grid-error">{error}</div>}
-        {data?.hasComments && (
-          <div className="st-comment"><span className="muted small">Table comment</span><span>{data.comment || <i className="muted">none</i>}</span></div>
+        {draft && data?.hasComments && (
+          <div className="st-comment">
+            <span className="muted small">Table comment</span>
+            <div className={`st-cell st-tc${draft.comment !== data.comment ? ' changed' : ''}`}>
+              <input className="st-in" value={draft.comment} placeholder="none" disabled={!editable} onFocus={() => remember(tab.id)} onChange={(e) => setTableComment(tab.id, e.target.value)} data-testid="st-table-comment" />
+              {draft.comment !== data.comment && <button className="st-undo" title={`Undo: was ${data.comment || 'empty'}`} onClick={() => undoField(tab.id, '', 'tableComment')}><Icon name="undo" /></button>}
+            </div>
+          </div>
         )}
-        {data && (
+        {draft && data && (
           <table className="st-grid" data-testid="structure-columns">
             <thead>
-              <tr><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Key</th>{data.hasComments && <th>Comment</th>}</tr>
+              <tr>
+                <th>Column</th><th>Type</th><th>Null</th>
+                <th title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
+                <th>Key</th>{data.hasComments && <th>Comment</th>}{editable && <th className="st-act" />}
+              </tr>
             </thead>
             <tbody>
-              {data.columns.map((c) => (
-                <tr key={c.name}>
-                  <td className="st-name">{c.name}</td>
-                  <td className="mono">{c.typeName}</td>
-                  <td>{c.nullable ? 'yes' : 'no'}</td>
-                  <td className="mono">{c.default ?? (c.extra ? '' : <span className="muted">none</span>)}{c.extra && <span className="st-extra">{c.extra}</span>}</td>
-                  <td>{keyOf(c.name).map((k) => <span key={k.text} className={`st-key ${k.kind}`}>{k.text}</span>)}</td>
-                  {data.hasComments && <td className="st-c">{c.comment}</td>}
+              {draft.columns.map((c) => (
+                <tr key={c.key} className={c.dropped ? 'dropped' : !c.orig ? 'added' : ''}>
+                  <td>{cellInput(c, 'name')}</td>
+                  <td>{cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' })}</td>
+                  <td>
+                    <div className={`st-cell${fieldChanged(c, 'nullable') ? ' changed' : ''}`}>
+                      <input type="checkbox" checked={c.nullable} disabled={!editable || c.dropped} title="Can be NULL" onChange={(e) => { remember(tab.id); editColumn(tab.id, c.key, { nullable: e.target.checked }); }} data-testid={`st-nullable-${c.orig?.name ?? c.key}`} />
+                      {fieldChanged(c, 'nullable') && <button className="st-undo" title={`Undo: was ${c.orig!.nullable ? 'NULL allowed' : 'NOT NULL'}`} onClick={() => undoField(tab.id, c.key, 'nullable')}><Icon name="undo" /></button>}
+                    </div>
+                  </td>
+                  <td>
+                    {cellInput(c, 'defaultSql', { mono: true, placeholder: c.orig?.extra || 'none' })}
+                  </td>
+                  <td>{c.orig ? keyOf(c.orig.name).map((k) => <span key={k.text} className={`st-key ${k.kind}`}>{k.text}</span>) : <span className="st-key new">new</span>}</td>
+                  {data.hasComments && <td>{cellInput(c, 'comment', { placeholder: '' })}</td>}
+                  {editable && (
+                    <td className="st-act">
+                      <button className="st-undo" title={c.dropped ? 'Undo remove' : c.orig ? `Remove ${c.orig.name}` : 'Remove this new column'} onClick={() => toggleDrop(tab.id, c.key)} data-testid={`st-drop-${c.orig?.name ?? c.key}`}>
+                        <Icon name={c.dropped ? 'undo' : 'trash'} />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+        <datalist id={`types-${driver}`}>{(TYPES[driver] ?? []).map((t) => <option key={t} value={t} />)}</datalist>
         {data && (data.indexes.length > 0 || data.foreignKeys.length > 0) && (
           <div className="st-lists">
             {data.indexes.length > 0 && (
@@ -94,7 +180,7 @@ export function StructureView({ tab }: { tab: Tab }) {
         )}
         {!data && !error && <div className="grid-empty">Reading structure…</div>}
       </div>
-      {preview && <SqlPreviewDialog tab={tab} onClose={() => setPreview(false)} />}
+      {preview && <SqlPreviewDialog tab={tab} ops={ops} count={count} onClose={() => setPreview(false)} />}
     </>
   );
 }

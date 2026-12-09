@@ -1,5 +1,6 @@
 //! PostgreSQL servers (local, remote, cloud: AWS RDS, Supabase, Neon, DigitalOcean...).
 
+mod alter;
 mod convert;
 pub mod dialect;
 mod dump;

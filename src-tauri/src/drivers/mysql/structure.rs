@@ -10,7 +10,10 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
     let filter = format!("TABLE_SCHEMA = {} AND TABLE_NAME = {}", lit(t.db.as_deref().unwrap_or_default()), lit(&t.name));
     let text = |c: &crate::core::Cell| value::to_text(c);
 
-    let extras = drv.fetch(None, &format!("SELECT COLUMN_NAME, COLUMN_COMMENT, EXTRA FROM information_schema.COLUMNS WHERE {filter} ORDER BY ORDINAL_POSITION"), &[]).await?;
+    let extras = drv
+        .fetch(None, &format!("SELECT COLUMN_NAME, COLUMN_COMMENT, EXTRA, COLUMN_DEFAULT, COLLATION_NAME FROM information_schema.COLUMNS WHERE {filter} ORDER BY ORDINAL_POSITION"), &[])
+        .await?;
+    let mariadb = drv.version().contains("MariaDB");
     let columns = drv
         .columns(t)
         .await?
@@ -18,7 +21,15 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
         .map(|c| {
             let row = extras.rows.iter().find(|r| text(&r[0]) == c.name);
             let extra = row.map(|r| text(&r[2])).unwrap_or_default().replace("DEFAULT_GENERATED", "").trim().to_ascii_lowercase().replace('_', " ");
-            StructureColumn { comment: row.map(|r| text(&r[1])).unwrap_or_default(), extra, column: c }
+            let raw = row.and_then(|r| value::opt_text(&r[3]));
+            let generated_default = row.is_some_and(|r| text(&r[2]).contains("DEFAULT_GENERATED"));
+            StructureColumn {
+                comment: row.map(|r| text(&r[1])).unwrap_or_default(),
+                default_sql: default_sql(raw, mariadb, generated_default),
+                collation: row.and_then(|r| value::opt_text(&r[4])).unwrap_or_default(),
+                extra,
+                column: c,
+            }
         })
         .collect();
 
@@ -42,4 +53,34 @@ pub async fn structure(drv: &MySqlDriver, t: &TableRef) -> AppResult<TableStruct
     let comment = drv.fetch(None, &format!("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE {filter}"), &[]).await?;
     let comment = comment.rows.first().map(|r| text(&r[0])).unwrap_or_default();
     Ok(TableStructure { columns, indexes, foreign_keys, comment, has_comments: true })
+}
+
+/// The default as SQL. MariaDB already gives SQL (quoted text, NULL as "NULL"); MySQL gives
+/// the bare value, with expressions marked DEFAULT_GENERATED.
+fn default_sql(raw: Option<String>, mariadb: bool, expression: bool) -> Option<String> {
+    let raw = raw?;
+    if mariadb {
+        return (raw != "NULL").then_some(raw);
+    }
+    if expression {
+        let upper = raw.to_ascii_uppercase();
+        return Some(if upper.starts_with("CURRENT_TIMESTAMP") || upper.starts_with("NOW(") { raw } else { format!("({raw})") });
+    }
+    Some(if crate::core::query::is_number(&raw) { raw } else { MySqlDialect.readable_text(&raw) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_sql;
+
+    #[test]
+    fn defaults_as_sql() {
+        assert_eq!(default_sql(Some("'new'".into()), true, false).as_deref(), Some("'new'"));
+        assert_eq!(default_sql(Some("NULL".into()), true, false), None);
+        assert_eq!(default_sql(Some("new".into()), false, false).as_deref(), Some("'new'"));
+        assert_eq!(default_sql(Some("0.00".into()), false, false).as_deref(), Some("0.00"));
+        assert_eq!(default_sql(Some("CURRENT_TIMESTAMP".into()), false, true).as_deref(), Some("CURRENT_TIMESTAMP"));
+        assert_eq!(default_sql(Some("uuid()".into()), false, true).as_deref(), Some("(uuid())"));
+        assert_eq!(default_sql(None, false, false), None);
+    }
 }
