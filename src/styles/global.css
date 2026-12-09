@@ -122,6 +122,10 @@ input[type="checkbox"], input[type="radio"] { height: auto; }
 .tab.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .tab .close { width: 20px; height: 20px; padding: 0; border: 0; background: none; justify-content: center; color: var(--ink3); }
 .tab .close:hover { background: var(--hover); color: var(--ink); }
+.tabs-row { display: flex; flex: none; border-bottom: 1px solid var(--line); background: var(--side); min-width: 0; }
+.tabs-row .tabs { flex: 1; min-width: 0; border-bottom: 0; }
+.tabs-row .close-all { flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--side); justify-content: center; color: var(--ink3); }
+.tabs-row .close-all:hover { background: var(--hover); color: var(--ink); }
 
 .welcome { flex: 1; overflow: auto; padding: clamp(24px, 6vw, 72px); }
 .welcome .logo { width: 72px; height: 72px; margin: 0 0 18px -6px; display: block; }

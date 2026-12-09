@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { activeTab, set, toast } from '../state/store';
+import { activeTab, get, set, toast } from '../state/store';
 import { pickFiles } from '../features/files/actions';
-import { closeTab, openQueryTab, refreshTab } from '../features/tabs/actions';
+import { closeTab, closeTabs, openQueryTab, refreshTab } from '../features/tabs/actions';
 
-/** F5 refresh · Ctrl+N connection · Ctrl+O open · Ctrl+T query · Ctrl+W close tab · Ctrl+F filter rows · Ctrl+K sidebar search */
+/** F5 refresh · Ctrl+N connection · Ctrl+O open · Ctrl+T query · Ctrl+W close tab · Ctrl+Shift+W close all · Ctrl+F filter rows · Ctrl+K sidebar search */
 export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -11,6 +11,11 @@ export function useShortcuts() {
         e.preventDefault(); // instead of reloading the whole app
         const t = activeTab();
         if (t && (t.kind === 'table' || t.kind === 'db')) refreshTab(t.id);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        closeTabs(get().tabs.map((t) => t.id));
         return;
       }
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;

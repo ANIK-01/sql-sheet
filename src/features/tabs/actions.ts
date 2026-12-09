@@ -67,6 +67,20 @@ export function closeTab(id: string) {
   });
 }
 
+/** Closes several tabs at once (right-click menu, close-all button). */
+export function closeTabs(ids: string[]) {
+  ids.forEach(closeTab);
+}
+
+/** The same table or query in a second tab, with its own filters and page. */
+export function duplicateTab(id: string) {
+  const t = get().tabs.find((x) => x.id === id);
+  if (!t || t.kind === 'db') return;
+  const { id: _id, ...rest } = t;
+  const copy = addTab({ ...rest, title: t.kind === 'query' ? `${t.title} copy` : t.title, view: { ...t.view } });
+  loadPage(copy.id);
+}
+
 export function closeTabsOf(sourceId: string) {
   get().tabs.filter((t) => t.sourceId === sourceId).forEach((t) => closeTab(t.id));
 }
