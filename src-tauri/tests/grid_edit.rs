@@ -99,6 +99,9 @@ async fn postgres_rows_saved_together() {
     exec(&app, &id, Some("grid_t"), "CREATE TABLE items (id INT PRIMARY KEY, name TEXT, qty INT CHECK (qty >= 0))").await;
     exec(&app, &id, Some("grid_t"), "INSERT INTO items VALUES (1, 'pen', 2), (2, 'pad', 3)").await;
     check(&app, &id, TableRef { db: Some("grid_t".into()), schema: Some("public".into()), name: "items".into() }, "\"").await;
+    // a syntax error says where it stopped, for the editor's mark
+    let e = app.sessions.get(&id).unwrap().driver.run(Some("grid_t"), "SELECT 1 FROM WHERE", 10).await.unwrap_err().to_string();
+    assert!(e.ends_with("(at character 15)"), "{e}");
     app.sessions.get(&id).unwrap().driver.release_db("grid_t").await;
     let _ = app.sessions.get(&id).unwrap().driver.run(None, "DROP DATABASE grid_t WITH (FORCE)", 0).await;
     connect::close_all(&app).await;

@@ -42,7 +42,17 @@ pub fn timed_out(at: &Endpoint) -> AppError {
 /// Errors from queries the user runs: the server's own message is the most useful.
 pub fn query(e: sqlx::Error) -> AppError {
     match e {
-        sqlx::Error::Database(db) => AppError::msg(db.message().to_string()),
+        sqlx::Error::Database(db) => {
+            // Postgres says where in the text it stopped; the editor marks that spot
+            let at = db.try_downcast_ref::<sqlx::postgres::PgDatabaseError>().and_then(|p| match p.position() {
+                Some(sqlx::postgres::PgErrorPosition::Original(n)) => Some(n),
+                _ => None,
+            });
+            match at {
+                Some(n) => AppError::msg(format!("{} (at character {n})", db.message())),
+                None => AppError::msg(db.message().to_string()),
+            }
+        }
         other => AppError::msg(other.to_string()),
     }
 }

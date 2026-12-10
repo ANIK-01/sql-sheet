@@ -162,6 +162,27 @@ input[type="checkbox"], input[type="radio"] { height: auto; }
 .sql-editor .cm-matchingBracket { background: var(--accent-bg); outline: 1px solid var(--accent); }
 .sql-editor .cm-placeholder { color: var(--ink3); }
 .sql-editor .cm-selectionMatch { background: var(--band); }
+.sql-editor .cm-lintRange-error { background-image: none; text-decoration: underline wavy var(--err); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.sql-editor .cm-lintRange-warning { background-image: none; text-decoration: underline wavy #d29922; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.sql-editor .cm-gutter-lint { width: 14px; }
+.sql-editor .cm-lint-marker { width: 9px; height: 9px; border-radius: 50%; content: none; margin-top: 5px; }
+.sql-editor .cm-lint-marker-error { background: var(--err); }
+.sql-editor .cm-lint-marker-warning { background: #d29922; }
+.cm-tooltip.cm-tooltip-lint { background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; color: var(--ink); font: 12.5px/1.45 var(--ui); max-width: 420px; }
+.cm-diagnostic { padding: 6px 10px; border-left: 3px solid; }
+.cm-diagnostic-error { border-left-color: var(--err); }
+.cm-diagnostic-warning { border-left-color: #d29922; }
+.cm-diagnosticAction { background: var(--accent); color: #fff; border-radius: 4px; padding: 1px 8px; margin-left: 8px; font: inherit; height: auto; }
+.problems { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.problem { height: auto; min-height: 26px; padding: 3px 10px; border: 0; border-radius: 0; justify-content: flex-start; gap: 8px; font-size: 12px; background: var(--err-bg); color: var(--err); white-space: normal; text-align: left; }
+.problem + .problem { border-top: 1px solid var(--line); }
+.problem.warning { background: var(--warn-bg); color: var(--warn-ink); }
+.problem .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.problem b { flex: none; }
+.problem .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.editor-bar .count { font-size: 12px; }
+.editor-bar .count.error { color: var(--err); }
+.editor-bar .count.warning { color: var(--warn-ink); }
 .sx-kw { color: var(--sx-kw); font-weight: 600; } .sx-fn { color: var(--sx-fn); } .sx-ty { color: var(--sx-ty); }
 .sx-st { color: var(--sx-st); } .sx-nu { color: var(--sx-nu); } .sx-cm { color: var(--sx-cm); font-style: italic; }
 .sx-id { color: var(--sx-id); } .sx-op { color: var(--sx-op); }

@@ -4,6 +4,7 @@ import { newId } from '../../shared/format';
 import { loadTables } from '../explorer/actions';
 import { dropDraft, isDirty } from '../structure/draft';
 import { discardEdits, guardEdits, hasEdits } from '../grid/edits';
+import { forgetColumns } from '../query/checks';
 
 const sameTable = (a?: TableRef, b?: TableRef) => !!a && !!b && a.db === b.db && a.schema === b.schema && a.name === b.name;
 
@@ -162,6 +163,7 @@ async function reload(id: string) {
   const t = get().tabs.find((x) => x.id === id);
   if (!t) return;
   await api.browse.refresh(t.sourceId).catch(() => undefined);
+  forgetColumns();
   const dbKey = t.kind === 'db' ? t.db : t.kind === 'table' ? (t.table?.db ?? 'main') : null;
   if (dbKey) await loadTables(t.sourceId, dbKey); // row counts in the sidebar too
   await loadPage(id);
