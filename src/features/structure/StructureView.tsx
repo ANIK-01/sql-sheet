@@ -5,12 +5,14 @@ import { openMenu } from '../../shared/Menu';
 import { Icon } from '../../shared/Icon';
 import { loadPage } from '../tabs/actions';
 import { loadTables } from '../explorer/actions';
-import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, moveColumn, planMoves, remember, saveFk, setAuto, setOption, undoOption, toggleDropFk, undoFk, resetDraft, setTableComment, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
+import { addColumn, changesOf, discard, editColumn, fieldChanged, indexChanged, fkChanged, moveColumn, planMoves, remember, setAuto, toggleDropFk, undoFk, resetDraft, toggleDrop, toggleDropIndex, undoField, undoIndex, undoLast, type DraftColumn, type DraftIndex, type Field } from './draft';
 import { IndexDialog } from './IndexDialog';
-import { isAuto } from './draft';
+import { isAuto, type DraftFk } from './draft';
+import { ForeignKeyDialog } from './ForeignKeyDialog';
+import { ColumnDialog } from './ColumnDialog';
+import { TableDialog } from './TableDialog';
 
 const isAutoCol = (c: DraftColumn) => !!c.orig && isAuto(c.orig);
-import { ACTIONS, ForeignKeyDialog } from './ForeignKeyDialog';
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
 
@@ -28,7 +30,9 @@ export function StructureView({ tab }: { tab: Tab }) {
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(false);
   const [indexEdit, setIndexEdit] = useState<DraftIndex | 'new' | null>(null);
-  const [addFk, setAddFk] = useState(false);
+  const [fkEdit, setFkEdit] = useState<DraftFk | 'new' | null>(null);
+  const [colEdit, setColEdit] = useState<DraftColumn | null>(null);
+  const [tableEdit, setTableEdit] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const isView = useApp((s) => Object.values(s.sources[tab.sourceId]?.dbs ?? {}).flatMap((d) => d.tables ?? []).some((x) => x.kind === 'view' && x.table.name === tab.table?.name && (x.table.schema ?? null) === (tab.table?.schema ?? null)));
@@ -95,32 +99,15 @@ export function StructureView({ tab }: { tab: Tab }) {
 
   const keyOf = (name: string) => {
     if (!data) return [];
-    const tags: { text: string; kind: string }[] = [];
-    if (data.indexes.some((i) => i.primary && i.columns.includes(name))) tags.push({ text: 'primary', kind: 'pk' });
+    const tags: { text: string; kind: string; title: string }[] = [];
+    if (data.indexes.some((i) => i.primary && i.columns.includes(name))) tags.push({ text: 'PK', kind: 'pk', title: 'Primary key' });
     for (const f of data.foreignKeys) {
       const i = f.columns.indexOf(name);
-      if (i >= 0) tags.push({ text: `→ ${f.refTable}.${f.refColumns[i]}`, kind: 'fk' });
+      if (i >= 0) tags.push({ text: 'FK', kind: 'fk', title: `Points at ${f.refTable}.${f.refColumns[i]}` });
     }
-    if (data.indexes.some((i) => !i.primary && i.unique && i.columns.length === 1 && i.columns[0] === name)) tags.push({ text: 'unique', kind: 'ix' });
-    else if (data.indexes.some((i) => !i.primary && i.columns[0] === name)) tags.push({ text: 'index', kind: 'ix' });
+    if (data.indexes.some((i) => !i.primary && i.unique && i.columns.length === 1 && i.columns[0].replace(/ DESC$/, '') === name)) tags.push({ text: 'UQ', kind: 'ix', title: 'Unique' });
+    else if (data.indexes.some((i) => !i.primary && i.columns[0].replace(/ DESC$/, '') === name)) tags.push({ text: 'IX', kind: 'ix', title: 'Has an index' });
     return tags;
-  };
-
-  /** A table option (name, engine, collation, next auto ID) with its own undo. */
-  const optionInput = (k: 'name' | 'engine' | 'collation' | 'autoIncrement', label: string, list?: string[], listId?: string) => {
-    if (!draft) return null;
-    const changed = draft.options[k] !== draft.baseOptions[k];
-    return (
-      <label className="st-opt">
-        <span className="muted small">{label}</span>
-        <span className={`st-cell${changed ? ' changed' : ''}`}>
-          <input className="st-in" value={draft.options[k]} list={listId} spellCheck={false} inputMode={k === 'autoIncrement' ? 'numeric' : undefined}
-            onFocus={() => remember(tab.id)} onChange={(e) => setOption(tab.id, { [k]: k === 'autoIncrement' ? e.target.value.replace(/\D/g, '') : e.target.value })} data-testid={`st-opt-${k}`} />
-          {changed && <button className="st-undo" title={`Undo: was ${draft.baseOptions[k] || 'empty'}`} onClick={() => undoOption(tab.id, k)}><Icon name="undo" /></button>}
-        </span>
-        {list && listId && <datalist id={listId}>{list.map((x) => <option key={x} value={x} />)}</datalist>}
-      </label>
-    );
   };
 
   /** An input that shows it changed and offers to put the old value back. */
@@ -145,6 +132,13 @@ export function StructureView({ tab }: { tab: Tab }) {
     );
   };
 
+  const opt = (k: 'name' | 'engine' | 'collation' | 'autoIncrement', label: string) =>
+    draft && (
+      <span className={draft.options[k] !== draft.baseOptions[k] ? 'chg' : ''}>
+        {label} <b>{draft.options[k] || '–'}</b>
+      </span>
+    );
+
   return (
     <>
       <div className="gridbar">
@@ -152,7 +146,7 @@ export function StructureView({ tab }: { tab: Tab }) {
         <span className="muted small">{data ? `${data.columns.length} column${data.columns.length === 1 ? '' : 's'}` : ''}</span>
         <span className="spacer" />
         <button className="icon" onClick={load} disabled={loading} title={count ? 'Refresh: read the structure again (your changes are discarded)' : 'Refresh: read the structure again'} data-testid="refresh-structure"><Icon name="refresh" /></button>
-        {editable && <button onClick={() => addColumn(tab.id)} disabled={!data} data-testid="add-column"><Icon name="plus" />Add column</button>}
+        {editable && <button onClick={() => addColumn(tab.id)} disabled={!data} data-testid="add-column"><Icon name="plus" />Column</button>}
         <button onClick={() => setPreview(true)} disabled={!data} data-testid="preview-sql"><Icon name="code" />Preview SQL</button>
       </div>
       {count > 0 && (
@@ -164,169 +158,139 @@ export function StructureView({ tab }: { tab: Tab }) {
           <button className="primary" onClick={apply} data-testid="structure-apply"><Icon name="check" />Apply</button>
         </div>
       )}
-      <div className="st-wrap">
-        {error && <div className="grid-error">{error}</div>}
-        {draft && data?.hasComments && (
-          <div className="st-comment">
-            <span className="muted small">Table comment</span>
-            <div className={`st-cell st-tc${draft.comment !== data.comment ? ' changed' : ''}`}>
-              <input className="st-in" value={draft.comment} placeholder="none" disabled={!editable} onFocus={() => remember(tab.id)} onChange={(e) => setTableComment(tab.id, e.target.value)} data-testid="st-table-comment" />
-              {draft.comment !== data.comment && <button className="st-undo" title={`Undo: was ${data.comment || 'empty'}`} onClick={() => undoField(tab.id, '', 'tableComment')}><Icon name="undo" /></button>}
-            </div>
-          </div>
-        )}
-        {draft && data && editable && (
-          <div className="st-opts" data-testid="structure-options">
-            {optionInput('name', 'Table name')}
-            {caps.tableOptions && (
-              <>
-                {optionInput('engine', 'Engine', data.options.engines, 'st-engines')}
-                {optionInput('collation', 'Collation', data.options.collations, 'st-collations')}
-                {optionInput('autoIncrement', 'Next auto ID')}
-              </>
-            )}
-          </div>
-        )}
-        {draft && data && (
-          <table className="st-grid" data-testid="structure-columns">
-            <thead>
-              <tr>
-                {canMove && <th className="st-grip" />}
-                <th>Column</th><th>Type</th><th>Null</th>
-                {caps.auto && <th title={driver === 'postgres' ? 'Identity: fills itself with the next number' : 'Auto increment: fills itself with the next number'}>Auto</th>}
-                <th title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
-                <th>Key</th>{data.hasComments && <th>Comment</th>}{editable && <th className="st-act" />}
-              </tr>
-            </thead>
-            <tbody>
-              {draft.columns.map((c, i) => (
-                <tr
-                  key={c.key}
-                  className={`${c.dropped ? 'dropped' : !c.orig ? 'added' : ''}${dropAt === i && dragKey && dragKey !== c.key ? ' drop-here' : ''}`}
-                  onContextMenu={(e) => rowMenu(e, c, i)}
-                  onDragOver={(e) => { if (dragKey) { e.preventDefault(); setDropAt(i); } }}
-                  onDrop={(e) => { e.preventDefault(); if (dragKey) moveColumn(tab.id, dragKey, i); setDragKey(null); setDropAt(null); }}
-                >
-                  {canMove && (
-                    <td className="st-grip" draggable={!c.dropped} onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.key); }} onDragEnd={() => { setDragKey(null); setDropAt(null); }} title="Drag to move, or right-click for Move up / down" data-testid={`st-grip-${c.orig?.name ?? c.key}`}>
-                      <Icon name="grip" />
-                    </td>
-                  )}
-                  <td>{cellInput(c, 'name')}{movedKeys.has(c.key) && <span className="st-moved">moved</span>}</td>
-                  <td>{cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' })}</td>
-                  <td>
-                    <div className={`st-cell${fieldChanged(c, 'nullable') ? ' changed' : ''}`}>
-                      <input type="checkbox" checked={c.nullable} disabled={!editable || c.dropped} title="Can be NULL" onChange={(e) => { remember(tab.id); editColumn(tab.id, c.key, { nullable: e.target.checked }); }} data-testid={`st-nullable-${c.orig?.name ?? c.key}`} />
-                      {fieldChanged(c, 'nullable') && <button className="st-undo" title={`Undo: was ${c.orig!.nullable ? 'NULL allowed' : 'NOT NULL'}`} onClick={() => undoField(tab.id, c.key, 'nullable')}><Icon name="undo" /></button>}
-                    </div>
-                  </td>
-                  {caps.auto && (
-                    <td>
-                      <div className={`st-cell${fieldChanged(c, 'auto') ? ' changed' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={c.auto}
-                          disabled={!editable || c.dropped || (!c.auto && !/int|serial/i.test(c.typeName))}
-                          title={/int|serial/i.test(c.typeName) ? (driver === 'postgres' ? 'Identity' : 'Auto increment') : 'Needs a whole-number type'}
-                          onChange={(e) => setAuto(tab.id, c.key, e.target.checked, driver === 'mysql')}
-                          data-testid={`st-auto-${c.orig?.name ?? c.key}`}
-                        />
-                        {fieldChanged(c, 'auto') && <button className="st-undo" title={`Undo: ${c.orig && isAutoCol(c) ? 'filled itself' : 'did not fill itself'}`} onClick={() => undoField(tab.id, c.key, 'auto')}><Icon name="undo" /></button>}
+      {draft && data && (
+        <div className="st-summary" data-testid="structure-options">
+          {opt('name', 'Name')}
+          {caps.tableOptions && opt('engine', 'Engine')}
+          {caps.tableOptions && opt('collation', 'Collation')}
+          {caps.tableOptions && opt('autoIncrement', 'Next ID')}
+          {data.hasComments && <span className={`st-sum-c${draft.comment !== data.comment ? ' chg' : ''}`} title={draft.comment}>Comment <b>{draft.comment || '–'}</b></span>}
+          <span className="spacer" />
+          {editable && <button className="small-btn" onClick={() => setTableEdit(true)} data-testid="edit-table"><Icon name="pencil" />Table</button>}
+        </div>
+      )}
+      <div className="st-body">
+        <div className="st-main">
+          {error && <div className="grid-error">{error}</div>}
+          {draft && data && (
+            <table className="st-grid st-compact" data-testid="structure-columns">
+              <thead>
+                <tr>
+                  {canMove && <th className="st-grip" />}
+                  <th>Column</th><th>Type</th><th className="st-narrow">Null</th>
+                  {caps.auto && <th className="st-narrow" title={driver === 'postgres' ? 'Identity: fills itself with the next number' : 'Auto increment: fills itself with the next number'}>Auto</th>}
+                  <th title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
+                  <th className="st-keys">Key</th>{data.hasComments && <th>Comment</th>}{editable && <th className="st-act2" />}
+                </tr>
+              </thead>
+              <tbody>
+                {draft.columns.map((c, i) => (
+                  <tr
+                    key={c.key}
+                    className={`${c.dropped ? 'dropped' : !c.orig ? 'added' : ''}${dropAt === i && dragKey && dragKey !== c.key ? ' drop-here' : ''}`}
+                    onContextMenu={(e) => rowMenu(e, c, i)}
+                    onDragOver={(e) => { if (dragKey) { e.preventDefault(); setDropAt(i); } }}
+                    onDrop={(e) => { e.preventDefault(); if (dragKey) moveColumn(tab.id, dragKey, i); setDragKey(null); setDropAt(null); }}
+                  >
+                    {canMove && (
+                      <td className="st-grip" draggable={!c.dropped} onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.key); }} onDragEnd={() => { setDragKey(null); setDropAt(null); }} title="Drag to move, or right-click for Move up / down" data-testid={`st-grip-${c.orig?.name ?? c.key}`}>
+                        <Icon name="grip" />
+                      </td>
+                    )}
+                    <td>{cellInput(c, 'name')}{movedKeys.has(c.key) && <span className="st-moved">moved</span>}</td>
+                    <td>{cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' })}</td>
+                    <td className="st-narrow">
+                      <div className={`st-cell${fieldChanged(c, 'nullable') ? ' changed' : ''}`}>
+                        <input type="checkbox" checked={c.nullable} disabled={!editable || c.dropped || c.auto} title="Can be NULL" onChange={(e) => { remember(tab.id); editColumn(tab.id, c.key, { nullable: e.target.checked }); }} data-testid={`st-nullable-${c.orig?.name ?? c.key}`} />
+                        {fieldChanged(c, 'nullable') && <button className="st-undo" title={`Undo: was ${c.orig!.nullable ? 'NULL allowed' : 'NOT NULL'}`} onClick={() => undoField(tab.id, c.key, 'nullable')}><Icon name="undo" /></button>}
                       </div>
                     </td>
-                  )}
-                  <td>
-                    {cellInput(c, 'defaultSql', { mono: true, placeholder: c.auto ? '' : c.orig && !/auto|identity|serial/i.test(c.orig.extra) ? c.orig.extra || 'none' : 'none' })}
-                  </td>
-                  <td>{c.orig ? keyOf(c.orig.name).map((k) => <span key={k.text} className={`st-key ${k.kind}`}>{k.text}</span>) : <span className="st-key new">new</span>}</td>
-                  {data.hasComments && <td>{cellInput(c, 'comment', { placeholder: '' })}</td>}
-                  {editable && (
-                    <td className="st-act">
-                      <button className="st-undo" title={c.dropped ? 'Undo remove' : c.orig ? `Remove ${c.orig.name}` : 'Remove this new column'} onClick={() => toggleDrop(tab.id, c.key)} data-testid={`st-drop-${c.orig?.name ?? c.key}`}>
-                        <Icon name={c.dropped ? 'undo' : 'trash'} />
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <datalist id={`types-${driver}`}>{(TYPES[driver] ?? []).map((t) => <option key={t} value={t} />)}</datalist>
-        {draft && data && (
-          <>
-            <div className="st-sec">
-              <h4><Icon name="key" />Indexes</h4>
-              <span className="spacer" />
-              {editable && <button onClick={() => setIndexEdit('new')} data-testid="add-index"><Icon name="plus" />Add index</button>}
-            </div>
-            <table className="st-grid st-ix" data-testid="structure-indexes">
-              <thead><tr><th>Name</th><th>Columns</th><th>Kind</th>{editable && <th className="st-act2" />}</tr></thead>
-              <tbody>
-                {draft.indexes.length === 0 && <tr><td colSpan={4} className="muted">No indexes</td></tr>}
-                {draft.indexes.map((i) => (
-                  <tr key={i.key} className={i.dropped ? 'dropped' : !i.orig ? 'added' : indexChanged(i) ? 'changed' : ''}>
-                    <td className="st-ixname">{i.name}</td>
-                    <td>{i.columns.map((c) => <span key={c} className="st-key">{c.replace(/ DESC$/, ' ↓')}</span>)}</td>
-                    <td>{i.type === 'primary' ? <span className="st-key pk">primary</span> : i.type === 'fulltext' ? 'full text' : i.type}</td>
+                    {caps.auto && (
+                      <td className="st-narrow">
+                        <div className={`st-cell${fieldChanged(c, 'auto') ? ' changed' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={c.auto}
+                            disabled={!editable || c.dropped || (!c.auto && !/int|serial/i.test(c.typeName))}
+                            title={/int|serial/i.test(c.typeName) ? (driver === 'postgres' ? 'Identity' : 'Auto increment') : 'Needs a whole-number type'}
+                            onChange={(e) => setAuto(tab.id, c.key, e.target.checked, driver === 'mysql')}
+                            data-testid={`st-auto-${c.orig?.name ?? c.key}`}
+                          />
+                          {fieldChanged(c, 'auto') && <button className="st-undo" title={`Undo: ${c.orig && isAutoCol(c) ? 'filled itself' : 'did not fill itself'}`} onClick={() => undoField(tab.id, c.key, 'auto')}><Icon name="undo" /></button>}
+                        </div>
+                      </td>
+                    )}
+                    <td>{cellInput(c, 'defaultSql', { mono: true, placeholder: c.auto ? '' : c.orig && !/auto|identity|serial/i.test(c.orig.extra) ? c.orig.extra || 'none' : 'none' })}</td>
+                    <td className="st-keys">{c.orig ? keyOf(c.orig.name).map((k) => <span key={k.text} className={`st-key ${k.kind}`} title={k.title}>{k.text}</span>) : <span className="st-key new">new</span>}</td>
+                    {data.hasComments && <td>{cellInput(c, 'comment', { placeholder: '' })}</td>}
                     {editable && (
                       <td className="st-act2">
-                        {!i.dropped && (i.type !== 'primary' || caps.primaryKey) && <button className="st-undo" title="Change" onClick={() => setIndexEdit(i)} data-testid={`ix-edit-${i.name}`}><Icon name="pencil" /></button>}
-                        {indexChanged(i) && <button className="st-undo" title="Undo: put the index back as it is" onClick={() => undoIndex(tab.id, i.key)}><Icon name="undo" /></button>}
-                        {(i.type !== 'primary' || caps.primaryKey || i.dropped) && (
-                          <button className="st-undo" title={i.dropped ? 'Undo remove' : `Remove ${i.name}`} onClick={() => toggleDropIndex(tab.id, i.key)} data-testid={`ix-drop-${i.name}`}><Icon name={i.dropped ? 'undo' : 'trash'} /></button>
-                        )}
+                        {!c.dropped && <button className="st-undo" title="Edit this column" onClick={() => setColEdit(c)} data-testid={`st-edit-${c.orig?.name ?? c.key}`}><Icon name="pencil" /></button>}
+                        <button className="st-undo" title={c.dropped ? 'Undo remove' : c.orig ? `Remove ${c.orig.name}` : 'Remove this new column'} onClick={() => toggleDrop(tab.id, c.key)} data-testid={`st-drop-${c.orig?.name ?? c.key}`}>
+                          <Icon name={c.dropped ? 'undo' : 'trash'} />
+                        </button>
                       </td>
                     )}
                   </tr>
                 ))}
               </tbody>
             </table>
-          </>
-        )}
-        {draft && data && (draft.fks.length > 0 || (editable && caps.foreignKeys)) && (
-          <>
-            <div className="st-sec">
-              <h4><Icon name="link" />Foreign keys</h4>
+          )}
+          <datalist id={`types-${driver}`}>{(TYPES[driver] ?? []).map((t) => <option key={t} value={t} />)}</datalist>
+          {!data && !error && <div className="grid-empty">Reading structure…</div>}
+        </div>
+        {draft && data && (
+          <aside className="st-side">
+            <div className="st-side-h">
+              <Icon name="key" />Indexes <span className="muted">{draft.indexes.filter((i) => !i.dropped).length}</span>
               <span className="spacer" />
-              {editable && caps.foreignKeys && <button onClick={() => setAddFk(true)} data-testid="add-fk"><Icon name="plus" />Add foreign key</button>}
+              {editable && <button className="st-undo" title="Add index" onClick={() => setIndexEdit('new')} data-testid="add-index"><Icon name="plus" /></button>}
             </div>
-            <table className="st-grid st-ix" data-testid="structure-fks">
-              <thead><tr><th>Name</th><th>Columns</th><th>Points at</th><th>On delete</th><th>On update</th>{editable && caps.foreignKeys && <th className="st-act2" />}</tr></thead>
-              <tbody>
-                {draft.fks.length === 0 && <tr><td colSpan={6} className="muted">No foreign keys</td></tr>}
-                {draft.fks.map((f) => {
-                  const can = editable && caps.foreignKeys && !f.dropped;
-                  const rule = (k: 'onDelete' | 'onUpdate') => (
-                    <td className={f.orig && f[k] !== f.orig[k] && !f.dropped ? 'st-chg' : ''}>
-                      {can ? (
-                        <select className="st-sel" value={f[k]} onChange={(e) => saveFk(tab.id, { ...f, [k]: e.target.value })} data-testid={`fk-${k}-${f.name}`}>
-                          {ACTIONS.map((a) => <option key={a}>{a}</option>)}
-                        </select>
-                      ) : f[k]}
-                    </td>
-                  );
-                  return (
-                    <tr key={f.key} className={f.dropped ? 'dropped' : !f.orig ? 'added' : ''}>
-                      <td className="st-ixname">{f.name}</td>
-                      <td>{f.columns.join(', ')}</td>
-                      <td>{f.refSchema && f.refSchema !== 'public' ? `${f.refSchema}.` : ''}{f.refTable} ({f.refColumns.join(', ')})</td>
-                      {rule('onDelete')}
-                      {rule('onUpdate')}
-                      {editable && caps.foreignKeys && (
-                        <td className="st-act2">
-                          {fkChanged(f) && <button className="st-undo" title="Undo: put the key back as it is" onClick={() => undoFk(tab.id, f.key)}><Icon name="undo" /></button>}
-                          <button className="st-undo" title={f.dropped ? 'Undo remove' : `Remove ${f.name}`} onClick={() => toggleDropFk(tab.id, f.key)} data-testid={`fk-drop-${f.name}`}><Icon name={f.dropped ? 'undo' : 'trash'} /></button>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </>
+            <div data-testid="structure-indexes">
+              {draft.indexes.length === 0 && <div className="st-none">No indexes</div>}
+              {draft.indexes.map((i) => (
+                <div key={i.key} className={`st-card${i.dropped ? ' dropped' : !i.orig ? ' added' : indexChanged(i) ? ' changed' : ''}`}>
+                  <div className="st-card-h">
+                    <b title={i.name}>{i.name}</b>
+                    <span className={`st-key ${i.type === 'primary' ? 'pk' : 'ix'}`}>{i.type === 'primary' ? 'PK' : i.type === 'unique' ? 'UQ' : i.type === 'fulltext' ? 'FT' : 'IX'}</span>
+                    <span className="spacer" />
+                    {editable && !i.dropped && (i.type !== 'primary' || caps.primaryKey) && <button className="st-undo" title="Change" onClick={() => setIndexEdit(i)} data-testid={`ix-edit-${i.name}`}><Icon name="pencil" /></button>}
+                    {editable && indexChanged(i) && <button className="st-undo" title="Undo: put the index back as it is" onClick={() => undoIndex(tab.id, i.key)}><Icon name="undo" /></button>}
+                    {editable && (i.type !== 'primary' || caps.primaryKey || i.dropped) && (
+                      <button className="st-undo" title={i.dropped ? 'Undo remove' : `Remove ${i.name}`} onClick={() => toggleDropIndex(tab.id, i.key)} data-testid={`ix-drop-${i.name}`}><Icon name={i.dropped ? 'undo' : 'trash'} /></button>
+                    )}
+                  </div>
+                  <div className="st-card-b">{i.columns.map((c) => c.replace(/ DESC$/, ' ↓')).join(', ')}</div>
+                </div>
+              ))}
+            </div>
+            {(draft.fks.length > 0 || (editable && caps.foreignKeys)) && (
+              <>
+                <div className="st-side-h">
+                  <Icon name="link" />Foreign keys <span className="muted">{draft.fks.filter((f) => !f.dropped).length}</span>
+                  <span className="spacer" />
+                  {editable && caps.foreignKeys && <button className="st-undo" title="Add foreign key" onClick={() => setFkEdit('new')} data-testid="add-fk"><Icon name="plus" /></button>}
+                </div>
+                <div data-testid="structure-fks">
+                  {draft.fks.length === 0 && <div className="st-none">No foreign keys</div>}
+                  {draft.fks.map((f) => (
+                    <div key={f.key} className={`st-card${f.dropped ? ' dropped' : !f.orig ? ' added' : fkChanged(f) ? ' changed' : ''}`}>
+                      <div className="st-card-h">
+                        <b title={f.name}>{f.name}</b>
+                        <span className="spacer" />
+                        {editable && caps.foreignKeys && !f.dropped && <button className="st-undo" title="Change" onClick={() => setFkEdit(f)} data-testid={`fk-edit-${f.name}`}><Icon name="pencil" /></button>}
+                        {editable && fkChanged(f) && <button className="st-undo" title="Undo: put the key back as it is" onClick={() => undoFk(tab.id, f.key)}><Icon name="undo" /></button>}
+                        {editable && caps.foreignKeys && <button className="st-undo" title={f.dropped ? 'Undo remove' : `Remove ${f.name}`} onClick={() => toggleDropFk(tab.id, f.key)} data-testid={`fk-drop-${f.name}`}><Icon name={f.dropped ? 'undo' : 'trash'} /></button>}
+                      </div>
+                      <div className="st-card-b">{f.columns.join(', ')} → {f.refSchema && f.refSchema !== 'public' ? `${f.refSchema}.` : ''}{f.refTable}.{f.refColumns.join(', ')}</div>
+                      <div className="st-card-b muted">delete {f.onDelete || 'NO ACTION'} · update {f.onUpdate || 'NO ACTION'}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </aside>
         )}
-        {!data && !error && <div className="grid-empty">Reading structure…</div>}
       </div>
       {indexEdit && draft && (
         <IndexDialog
@@ -337,7 +301,9 @@ export function StructureView({ tab }: { tab: Tab }) {
           onClose={() => setIndexEdit(null)}
         />
       )}
-      {addFk && draft && <ForeignKeyDialog tab={tab} columns={draft.columns.filter((c) => !c.dropped).map((c) => c.name)} onClose={() => setAddFk(false)} />}
+      {fkEdit && draft && <ForeignKeyDialog tab={tab} columns={draft.columns.filter((c) => !c.dropped).map((c) => c.name)} fk={fkEdit === 'new' ? undefined : fkEdit} onClose={() => setFkEdit(null)} />}
+      {colEdit && draft && <ColumnDialog tab={tab} column={draft.columns.find((c) => c.key === colEdit.key) ?? colEdit} driver={driver} hasComments={data?.hasComments ?? false} canAuto={caps.auto} typesList={`types-${driver}`} onClose={() => setColEdit(null)} />}
+      {tableEdit && draft && <TableDialog tab={tab} draft={draft} onClose={() => setTableEdit(false)} />}
       {preview && <SqlPreviewDialog tab={tab} ops={ops} count={count} onClose={() => setPreview(false)} />}
     </>
   );
