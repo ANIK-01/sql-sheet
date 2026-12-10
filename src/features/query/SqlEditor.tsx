@@ -13,10 +13,11 @@ const colours = HighlightStyle.define([
   { tag: [t.bool, t.null], class: 'sx-kw' },
   { tag: [t.standard(t.name), t.function(t.variableName)], class: 'sx-fn' },
   { tag: t.typeName, class: 'sx-ty' },
-  { tag: [t.string, t.special(t.string)], class: 'sx-st' },
+  { tag: t.string, class: 'sx-st' },
   { tag: t.number, class: 'sx-nu' },
   { tag: [t.lineComment, t.blockComment, t.comment], class: 'sx-cm' },
-  { tag: [t.name, t.special(t.name), t.propertyName, t.variableName], class: 'sx-id' },
+  // Quoted names (`id`, "id") are tagged special(string) by lang-sql: colour them as names.
+  { tag: [t.name, t.special(t.name), t.special(t.string), t.propertyName, t.variableName], class: 'sx-id' },
   { tag: [t.operator, t.punctuation, t.separator, t.bracket], class: 'sx-op' },
 ]);
 
