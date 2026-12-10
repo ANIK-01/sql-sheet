@@ -24,6 +24,8 @@ pub enum Change {
     /// One cell edited in its popup: the row as shown (`columns`, `row`), the column and its new
     /// value (None = NULL).
     UpdateCell { table: TableRef, columns: Vec<String>, row: Vec<Cell>, column: String, value: Option<String> },
+    /// Cells edited in the grid, saved together: each row as shown and its new values.
+    UpdateRows { table: TableRef, columns: Vec<String>, rows: Vec<RowEdit> },
     /// Edits made on the structure tab.
     AlterTable { table: TableRef, ops: Vec<AlterOp> },
 }
@@ -76,6 +78,18 @@ async fn statements(src: &Source, change: &Change, render: Render) -> AppResult<
             let current = src.driver.structure(table).await?;
             (check(d.alter_table(table, &current, ops))?, String::new(), None)
         }
+        Change::UpdateRows { table, columns, rows } => {
+            let cols = src.columns(table).await?;
+            let mut stmts = Vec::new();
+            let mut how = String::new();
+            for (i, r) in rows.iter().enumerate() {
+                let sets: Vec<(String, Option<String>)> = r.set.iter().map(|c| (c.column.clone(), c.value.clone())).collect();
+                let plan = change::update_row(d, table, &cols, columns, &r.row, &sets, render).map_err(|e| AppError::msg(format!("Row {}: {e}", i + 1)))?;
+                stmts.extend(plan.statements);
+                how = plan.how;
+            }
+            (stmts, how, None)
+        }
         Change::UpdateCell { table, columns, row, column, value } => {
             let cols = src.columns(table).await?;
             let RowPlan { statements, how } = check(change::update_cell(d, table, &cols, columns, row, column, value.as_deref(), render))?;
@@ -89,7 +103,7 @@ fn run_db(change: &Change) -> Option<String> {
     match change {
         Change::CreateDatabase { .. } | Change::DropDatabase { .. } => None,
         Change::CreateTable { db, .. } => db.clone(),
-        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } | Change::UpdateCell { table, .. } | Change::AlterTable { table, .. } => table.db.clone(),
+        Change::DropTable { table } | Change::EmptyTable { table } | Change::DeleteRows { table, .. } | Change::DeleteMatching { table, .. } | Change::UpdateCell { table, .. } | Change::UpdateRows { table, .. } | Change::AlterTable { table, .. } => table.db.clone(),
     }
 }
 
@@ -113,6 +127,9 @@ pub async fn preview(app: &App, source_id: &str, change: &Change) -> AppResult<P
 pub async fn apply(app: &App, source_id: &str, change: &Change) -> AppResult<Applied> {
     let src = app.sessions.get(source_id)?;
     let (stmts, _, table) = statements(&src, change, Render::Run).await?;
+    if matches!(change, Change::UpdateRows { .. }) {
+        return save_rows(&src, change, &stmts, table).await;
+    }
     if let Change::DropDatabase { name } = change {
         src.driver.release_db(name).await; // Postgres can't drop a database it is connected to
     }
@@ -139,6 +156,55 @@ pub async fn apply(app: &App, source_id: &str, change: &Change) -> AppResult<App
         return Ok(Applied { affected, table, note: "No row changed. It may already hold this value, or it was changed or deleted since the page loaded: refresh to check.".into() });
     }
     let note = if src.info.temporary_copy {
+        "Changed in the temporary copy only. Your file is not changed; export to keep it.".to_string()
+    } else {
+        String::new()
+    };
+    Ok(Applied { affected, table, note })
+}
+
+/// One row edited in the grid: the row as the page shows it, and the cells that change.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowEdit {
+    pub row: Vec<Cell>,
+    pub set: Vec<CellSet>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CellSet {
+    pub column: String,
+    pub value: Option<String>,
+}
+
+/// Saves grid edits on one connection in one transaction: all rows change, or none do.
+async fn save_rows(src: &crate::session::Source, change: &Change, stmts: &[String], table: Option<TableRef>) -> AppResult<Applied> {
+    let db = run_db(change);
+    let mut script = src.driver.script(db.as_deref()).await?;
+    script.exec("BEGIN").await?;
+    let mut affected = 0;
+    let mut missed = 0;
+    for (i, sql) in stmts.iter().enumerate() {
+        match script.exec(sql.trim().trim_end_matches(';')).await {
+            Ok(n) => {
+                affected += n;
+                if n == 0 {
+                    missed += 1;
+                }
+            }
+            Err(e) => {
+                let _ = script.exec("ROLLBACK").await;
+                return Err(AppError::msg(format!("Row {} of {}: {e}\nNothing was saved.", i + 1, stmts.len())));
+            }
+        }
+    }
+    script.exec("COMMIT").await?;
+    drop(script);
+    src.forget_cached();
+    let note = if missed > 0 {
+        format!("{missed} row(s) didn't change: they may already hold these values, or were changed or deleted since the page loaded. Refresh to check.")
+    } else if src.info.temporary_copy {
         "Changed in the temporary copy only. Your file is not changed; export to keep it.".to_string()
     } else {
         String::new()

@@ -7,17 +7,17 @@ import { saveFk, type DraftFk } from './draft';
 export const ACTIONS: FkAction[] = ['NO ACTION', 'RESTRICT', 'CASCADE', 'SET NULL', 'SET DEFAULT'];
 
 /** Add a foreign key: columns here, the table and columns they point at, and what happens on delete/update. */
-export function ForeignKeyDialog({ tab, columns, onClose }: { tab: Tab; columns: string[]; onClose: () => void }) {
+export function ForeignKeyDialog({ tab, columns, fk, onClose }: { tab: Tab; columns: string[]; fk?: DraftFk; onClose: () => void }) {
   const dbKey = tab.table?.db ?? 'main';
   const all = useApp((s) => s.sources[tab.sourceId]?.dbs?.[dbKey]?.tables);
   const tables = useMemo(() => (all ?? []).filter((t) => t.kind !== 'view'), [all]);
-  const [pairs, setPairs] = useState<{ col: string; ref: string }[]>([{ col: '', ref: '' }]);
-  const [target, setTarget] = useState('');
+  const [pairs, setPairs] = useState<{ col: string; ref: string }[]>(fk ? fk.columns.map((c, i) => ({ col: c, ref: fk.refColumns[i] ?? '' })) : [{ col: '', ref: '' }]);
+  const [target, setTarget] = useState(() => (fk ? (all ?? []).find((t) => t.table.name === fk.refTable && (t.table.schema ?? '') === (fk.refSchema || t.table.schema || ''))?.label ?? fk.refTable : ''));
   const [targetCols, setTargetCols] = useState<string[]>([]);
-  const [onDelete, setOnDelete] = useState<FkAction>('RESTRICT');
-  const [onUpdate, setOnUpdate] = useState<FkAction>('CASCADE');
-  const [name, setName] = useState('');
-  const [named, setNamed] = useState(false);
+  const [onDelete, setOnDelete] = useState<FkAction>((fk?.onDelete as FkAction) || 'RESTRICT');
+  const [onUpdate, setOnUpdate] = useState<FkAction>((fk?.onUpdate as FkAction) || 'CASCADE');
+  const [name, setName] = useState(fk?.name ?? '');
+  const [named, setNamed] = useState(!!fk);
   const [sql, setSql] = useState('');
   const [error, setError] = useState('');
   const ref = tables.find((t) => t.label === target)?.table;
@@ -48,14 +48,14 @@ export function ForeignKeyDialog({ tab, columns, onClose }: { tab: Tab; columns:
 
   const save = () => {
     if (!ready) return;
-    const fk: DraftFk = { key: `new-f:${Date.now()}`, dropped: false, ...op() };
-    saveFk(tab.id, fk);
+    const next: DraftFk = { key: fk?.key ?? `new-f:${Date.now()}`, orig: fk?.orig, dropped: false, ...op() };
+    saveFk(tab.id, next);
     onClose();
   };
   const set = (i: number, k: 'col' | 'ref', v: string) => setPairs((p) => p.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
 
   return (
-    <Dialog title={`Add foreign key on ${tab.title}`} onClose={onClose} wide>
+    <Dialog title={fk ? `Change foreign key ${fk.orig?.name ?? fk.name}` : `Add foreign key on ${tab.title}`} onClose={onClose} wide>
       <div className="ix-form">
         <span className="muted small">Points at</span>
         <select value={target} onChange={(e) => setTarget(e.target.value)} data-testid="fk-table">
@@ -92,7 +92,7 @@ export function ForeignKeyDialog({ tab, columns, onClose }: { tab: Tab; columns:
         <span className="muted small">Existing rows must already match, or Apply fails.</span>
         <span className="spacer" />
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!ready || !!error} onClick={save} data-testid="fk-save">Add to changes</button>
+        <button className="primary" disabled={!ready || !!error} onClick={save} data-testid="fk-save">{fk ? 'Keep change' : 'Add to changes'}</button>
       </div>
     </Dialog>
   );

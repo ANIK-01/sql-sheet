@@ -212,7 +212,8 @@ export type Change =
   | { kind: 'deleteRows'; table: TableRef; columns: string[]; rows: unknown[][] }
   | { kind: 'deleteMatching'; table: TableRef; request: PageRequest }
   | { kind: 'updateCell'; table: TableRef; columns: string[]; row: unknown[]; column: string; value: string | null }
-  | { kind: 'alterTable'; table: TableRef; ops: AlterOp[] };
+  | { kind: 'alterTable'; table: TableRef; ops: AlterOp[] }
+  | { kind: 'updateRows'; table: TableRef; columns: string[]; rows: { row: unknown[]; set: { column: string; value: string | null }[] }[] };
 
 export interface ChangePreview {
   sql: string;
