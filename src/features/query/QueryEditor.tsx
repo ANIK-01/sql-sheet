@@ -1,13 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Diagnostic } from '@codemirror/lint';
-import { EditorView } from '@codemirror/view';
-import { checkNow, placeRunError, sqlChecks, type RunError } from './checks';
-import { formatEditor } from './format';
-import { keymap } from '@codemirror/view';
-import { toast } from '../../state/store';
-import { patchTab, useApp, type Tab } from '../../state/store';
+import { EditorView, keymap } from '@codemirror/view';
+import { patchTab, toast, useApp, type Tab } from '../../state/store';
 import { Icon } from '../../shared/Icon';
 import { runQuery } from './actions';
+import { checkNow, placeRunError, sqlChecks, type RunError } from './checks';
+import { formatEditor } from './format';
+import { toggleFold } from './split';
 import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
 
 export function QueryEditor({ tab }: { tab: Tab }) {
@@ -35,6 +34,8 @@ export function QueryEditor({ tab }: { tab: Tab }) {
     const selected = ref.current?.selection() ?? '';
     const text = (selected.trim() ? selected : (useApp.getState().tabs.find((t) => t.id === tab.id)?.sql ?? '')).trim();
     runError.current = null;
+    // results arriving while the editor has the whole height: show them again
+    if (useApp.getState().tabs.find((t) => t.id === tab.id)?.fold === 'editor') toggleFold(tab.id, 'editor');
     const error = await runQuery(tab.id, text);
     const view = ref.current?.view();
     if (view) {
@@ -50,6 +51,15 @@ export function QueryEditor({ tab }: { tab: Tab }) {
     view.dispatch({ selection: { anchor: Math.min(d.from, len), head: Math.min(d.to, len) }, effects: EditorView.scrollIntoView(d.from, { y: 'center' }) });
     view.focus();
   };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      toggleFold(tab.id, e.key === 'ArrowUp' ? 'editor' : 'results');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tab.id]);
   const errors = marks.filter((m) => m.severity === 'error');
   const warnings = marks.filter((m) => m.severity === 'warning');
   // marks can be a moment older than the text: keep positions inside it
@@ -80,10 +90,12 @@ export function QueryEditor({ tab }: { tab: Tab }) {
           </select>
         )}
         <span className="muted small">
-          Ctrl+Enter to run · select text to run only that part
+          Ctrl+Enter to run · select text to run only that part · drag the bar below to resize
           {src?.info.temporaryCopy ? ' · runs on a temporary copy, your file is not changed' : ''}
         </span>
         <span className="spacer" />
+        <button className={`icon${tab.fold === 'editor' ? ' on' : ''}`} onClick={() => toggleFold(tab.id, 'editor')} title={tab.fold === 'editor' ? 'Show the results again (Ctrl+Shift+↑)' : 'Editor full height (Ctrl+Shift+↑)'} data-testid="fold-editor"><Icon name="toBottom" /></button>
+        <button className={`icon${tab.fold === 'results' ? ' on' : ''}`} onClick={() => toggleFold(tab.id, 'results')} title={tab.fold === 'results' ? 'Show the editor again (Ctrl+Shift+↓)' : 'Results full height (Ctrl+Shift+↓)'} data-testid="fold-results"><Icon name="toTop" /></button>
         <button onClick={() => tidy()} title="Lay out the SQL neatly (Ctrl+Shift+F); works on the selection if there is one" data-testid="format"><Icon name="format" />Format</button>
         {errors.length > 0 && <span className="count error" data-testid="error-count">● {errors.length} error{errors.length === 1 ? '' : 's'}</span>}
         {warnings.length > 0 && <span className="count warning">● {warnings.length} warning{warnings.length === 1 ? '' : 's'}</span>}

@@ -148,8 +148,20 @@ input[type="checkbox"], input[type="radio"] { height: auto; }
 .hint { color: var(--ink3); margin-top: 20px; }
 
 .workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.editor-wrap { border-bottom: 1px solid var(--line); display: flex; flex-direction: column; flex: none; }
-.sql-editor { height: 160px; min-height: 70px; max-height: 70vh; resize: vertical; overflow: hidden; background: var(--head); }
+.editor-wrap { display: flex; flex-direction: column; height: 100%; }
+.sql-editor { flex: 1; min-height: 0; overflow: hidden; background: var(--head); }
+.q-top { flex: none; min-height: 90px; display: flex; flex-direction: column; overflow: hidden; }
+.q-top.full { flex: 1; }
+.q-top.folded { min-height: 0; }
+.q-top.folded .sql-editor, .q-top.folded .problems { display: none; }
+.q-bottom { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.splitter { flex: none; height: 9px; cursor: row-resize; display: flex; align-items: center; justify-content: center; background: var(--side); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.splitter .grip { width: 38px; height: 3px; border-radius: 2px; background: var(--line2); }
+.splitter:hover, .splitter.hot { background: var(--accent-bg); border-color: var(--accent); }
+.splitter:hover .grip, .splitter.hot .grip { background: var(--accent); }
+body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-select: none !important; }
+.q-unfold { flex: none; height: 30px; border: 0; border-top: 1px solid var(--line); border-radius: 0; justify-content: flex-start; padding: 0 12px; background: var(--side); color: var(--ink2); }
+.editor-bar button.icon.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-ink); }
 .sql-editor .cm-editor { height: 100%; background: transparent; color: var(--ink); font: 13px/1.6 var(--mono); }
 .sql-editor .cm-editor.cm-focused { outline: none; }
 .sql-editor .cm-scroller { font-family: var(--mono); }

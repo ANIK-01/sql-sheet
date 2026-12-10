@@ -37,6 +37,9 @@ export interface Tab {
   sql?: string;
   /** The SQL that produced the current result (the editor may have changed since). */
   ranSql?: string;
+  /** Query tabs: share of the height the editor takes (0–1), and a side given the full height. */
+  editorShare?: number;
+  fold?: 'editor' | 'results' | null;
   resultId?: string | null;
   /** Message instead of a grid (e.g. "3 row(s) affected"). */
   message?: string;
