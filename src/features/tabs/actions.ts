@@ -3,6 +3,7 @@ import { get, patchTab, set, useApp, type Tab, type View } from '../../state/sto
 import { newId } from '../../shared/format';
 import { loadTables } from '../explorer/actions';
 import { dropDraft, isDirty } from '../structure/draft';
+import { discardEdits, guardEdits, hasEdits } from '../grid/edits';
 
 const sameTable = (a?: TableRef, b?: TableRef) => !!a && !!b && a.db === b.db && a.schema === b.schema && a.name === b.name;
 
@@ -46,8 +47,10 @@ const quoteFor = (driver: string, t: TableRef) => {
 
 /** Shows a table tab's rows or its structure. */
 export function setMode(id: string, mode: 'data' | 'structure') {
-  patchTab(id, { mode });
-  if (mode === 'data') loadPage(id);
+  guardEdits(id, () => {
+    patchTab(id, { mode });
+    if (mode === 'data') loadPage(id);
+  });
 }
 
 /** A new query tab holding `sql`, on the source and database of tab `from`. */
@@ -72,11 +75,12 @@ export function openQueryTab() {
 
 /** Closes a tab. One with structure edits not applied asks first, unless `force`. */
 export function closeTab(id: string, force = false) {
-  if (!force && isDirty(id)) {
+  if (!force && (isDirty(id) || hasEdits(id))) {
     set({ closeAsk: [id] });
     return;
   }
   dropDraft(id);
+  discardEdits(id);
   set((s) => {
     const i = s.tabs.findIndex((t) => t.id === id);
     const tabs = s.tabs.filter((t) => t.id !== id);
@@ -88,7 +92,7 @@ export function closeTab(id: string, force = false) {
 
 /** Closes several tabs at once (right-click menu, close-all button). */
 export function closeTabs(ids: string[]) {
-  const ask = ids.filter(isDirty);
+  const ask = ids.filter((id) => isDirty(id) || hasEdits(id));
   ids.filter((id) => !ask.includes(id)).forEach((id) => closeTab(id));
   if (ask.length) set({ closeAsk: ask });
 }
@@ -113,6 +117,10 @@ export function targetOf(t: Tab): Target | null {
 }
 
 export function setView(id: string, patch: Partial<View>) {
+  guardEdits(id, () => applyView(id, patch));
+}
+
+function applyView(id: string, patch: Partial<View>) {
   const t = get().tabs.find((x) => x.id === id);
   if (!t) return;
   const resetOffset = 'filter' in patch || 'columnFilters' in patch || 'sort' in patch || 'desc' in patch || 'limit' in patch;
@@ -146,7 +154,11 @@ function overview(t: Tab): { page: Page; refs: TableRef[] } | null {
 }
 
 /** Reloads what a tab shows, as it is in the database now; filters, sort and page stay. */
-export async function refreshTab(id: string) {
+export function refreshTab(id: string) {
+  guardEdits(id, () => void reload(id));
+}
+
+async function reload(id: string) {
   const t = get().tabs.find((x) => x.id === id);
   if (!t) return;
   await api.browse.refresh(t.sourceId).catch(() => undefined);

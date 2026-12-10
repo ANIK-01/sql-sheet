@@ -272,15 +272,27 @@ fn new_value(d: &dyn Dialect, col: &Column, value: Option<&str>, render: Render)
 /// UPDATE of one cell edited in its popup. `names`/`row` are the page's columns and the row's
 /// values as shown; the row is found by its primary key, or by all its values without one.
 pub fn update_cell(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[String], row: &[Cell], column: &str, value: Option<&str>, render: Render) -> Check<RowPlan> {
+    update_row(d, t, cols, names, row, &[(column.to_string(), value.map(String::from))], render)
+}
+
+/// UPDATE of one row with several edited cells (`sets`: column and new value, None = NULL).
+pub fn update_row(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[String], row: &[Cell], sets: &[(String, Option<String>)], render: Render) -> Check<RowPlan> {
     let render = if render == Render::Run { exec_render(d) } else { render };
-    let col = cols.iter().find(|c| c.name == column).ok_or_else(|| format!("No column named {column}."))?;
-    if let Some(v) = value {
-        if is_numeric_type(&col.type_name) && !v.trim().is_empty() && !is_number(v) {
-            return Err(format!("{column} needs a number."));
-        }
+    if sets.is_empty() {
+        return Err("Nothing to change.".into());
     }
+    let mut parts = Vec::new();
+    for (column, value) in sets {
+        let col = cols.iter().find(|c| c.name == *column).ok_or_else(|| format!("No column named {column}."))?;
+        if let Some(v) = value {
+            if is_numeric_type(&col.type_name) && !v.trim().is_empty() && !is_number(v) {
+                return Err(format!("{column} needs a number."));
+            }
+        }
+        parts.push(format!("{} = {}", d.quote(column), new_value(d, col, value.as_deref(), render)));
+    }
+    let set = parts.join(", ");
     let table = d.table(t);
-    let set = format!("{} = {}", d.quote(column), new_value(d, col, value, render));
     let at = |name: &str| names.iter().position(|n| n == name);
     let keys: Vec<&Column> = cols.iter().filter(|c| c.primary).collect();
     if !keys.is_empty() && keys.iter().all(|c| at(&c.name).is_some()) {
@@ -292,7 +304,7 @@ pub fn update_cell(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[Stri
         let names: Vec<&str> = keys.iter().map(|c| c.name.as_str()).collect();
         return Ok(RowPlan {
             statements: vec![format!("UPDATE {table}\nSET {set}\nWHERE {};", conds.join(" AND "))],
-            how: format!("The row is found by the primary key {}.", names.join(", ")),
+            how: format!("Rows are found by the primary key {}.", names.join(", ")),
         });
     }
     let matchable = comparable(cols, &at);
@@ -301,7 +313,7 @@ pub fn update_cell(d: &dyn Dialect, t: &TableRef, cols: &[Column], names: &[Stri
     }
     Ok(RowPlan {
         statements: vec![format!("{};", d.update_first(&table, &set, &match_all(d, &matchable, row, render)))],
-        how: "This table has no primary key, so the row is found by all its values. If two rows are exactly alike, only one of them changes.".into(),
+        how: "This table has no primary key, so each row is found by all its values. If two rows are exactly alike, only one of them changes.".into(),
     })
 }
 

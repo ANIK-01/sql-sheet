@@ -148,8 +148,12 @@ interface AppState {
   sqlDump: { sourceId: string; db: string; only?: TableRef } | null;
   /** Structure edits not applied yet, by tab. */
   structureDrafts: Record<string, import('../features/structure/draft').Draft>;
-  /** Tabs waiting to close that have structure edits: ask first. */
+  /** Tabs waiting to close that have unsaved edits: ask first. */
   closeAsk: string[] | null;
+  /** Cells edited in the grid and not saved yet, by tab. */
+  gridEdits: Record<string, import('../features/grid/edits').GridEdits>;
+  /** Paging, sorting, filtering or refreshing a tab with unsaved cell edits: ask first. */
+  editAsk: { tabId: string; then: () => void } | null;
   /** Ticked rows (indexes into the current page), by tab. */
   selection: Record<string, number[]>;
   /** The cell popup. `edit` is set when the cell belongs to a table and can be changed. */
@@ -187,6 +191,8 @@ export const useApp = create<AppState>(() => ({
   selection: {},
   structureDrafts: {},
   closeAsk: null,
+  gridEdits: {},
+  editAsk: null,
   sqlImport: null,
   sqlDump: null,
   cell: null,

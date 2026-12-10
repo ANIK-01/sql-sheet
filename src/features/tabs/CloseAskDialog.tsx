@@ -2,7 +2,7 @@ import { get, set, useApp } from '../../state/store';
 import { Dialog } from '../../shared/Dialog';
 import { closeTab } from './actions';
 
-/** Asked before closing tabs that have structure edits not applied. */
+/** Asked before closing tabs with unsaved cell edits or structure changes. */
 export function CloseAskDialog() {
   const ids = useApp((s) => s.closeAsk);
   if (!ids?.length) return null;
@@ -14,7 +14,7 @@ export function CloseAskDialog() {
   };
   return (
     <Dialog title="Close without applying?" onClose={keep}>
-      <p>{names.join(', ')} {names.length === 1 ? 'has' : 'have'} structure changes that aren't applied yet. Closing discards them.</p>
+      <p>{names.join(', ')} {names.length === 1 ? 'has' : 'have'} changes that aren't saved yet. Closing discards them.</p>
       <div className="dlg-actions">
         <span className="spacer" />
         <button onClick={keep} autoFocus>Keep open</button>

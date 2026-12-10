@@ -9,7 +9,19 @@ import { Icon } from '../../shared/Icon';
 import { openFilterBox } from './filters';
 import { canAddRow } from '../edit/actions';
 import { canTick, clearPicked, setPicked, togglePicked } from './selection';
-import { useApp } from '../../state/store';
+import { useApp, type MenuItem } from '../../state/store';
+import { openMenu } from '../../shared/Menu';
+import { cellKey, original, setCell, undoCell } from './edits';
+
+const BINARY = /blob|binary|bytea/i;
+
+/** A WHERE condition that matches this cell, for pasting into a query. */
+function whereOf(driver: string, column: string, v: Page['rows'][number][number]) {
+  const q = driver === 'mysql' ? `\`${column.replace(/`/g, '``')}\`` : `"${column.replace(/"/g, '""')}"`;
+  if (v === null || v === undefined) return `${q} IS NULL`;
+  if (typeof v === 'number' || typeof v === 'boolean') return `${q} = ${v}`;
+  return `${q} = '${cellText(v).replace(/'/g, "''")}'`;
+}
 
 const ROW = 26;
 
@@ -33,6 +45,15 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const wrap = useRef<HTMLDivElement>(null);
   const page = state?.page ?? null;
   const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
+  const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
+  // Esc (or a commit by key) is final: the blur that follows must not keep the text again
+  const settled = useRef(false);
+  useEffect(() => { settled.current = false; }, [editing]);
+  const edits = useApp((s) => s.gridEdits[tab.id]?.cells);
+  const driver = useApp((s) => s.sources[tab.sourceId]?.info.driver ?? '');
+  // cells of tables can be changed in place (not views, results or binary values)
+  const canEditTable = tab.kind === 'table' && canAddRow(tab);
+  const canEdit = (c: number) => canEditTable && !!page && !BINARY.test(page.types[c] ?? '');
   // highlighted row (click a cell or a row number) and column (click a header), kept while scrolling
   const [hiRow, setHiRow] = useState<number | null>(null);
   const [hiCol, setHiCol] = useState<string | null>(null);
@@ -56,6 +77,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
 
   useEffect(() => {
     setSel(null);
+    setEditing(null);
     setHiRow(null);
     setHiCol((c) => (c && page?.columns.includes(c) ? c : null)); // new page: keep the column
   }, [page]);
@@ -74,9 +96,9 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
         return;
       }
       if (!sel) return;
-      if (e.key === 'Enter' && tab.kind !== 'db') {
+      if ((e.key === 'Enter' || e.key === 'F2') && canEdit(sel.c)) {
         e.preventDefault();
-        showCell(tab, page, sel.r, sel.c); // full value viewer
+        setEditing(sel); // edit in place; the popup is on the right-click menu
         return;
       }
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'c') return;
@@ -85,7 +107,38 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, page, hiRow, hiCol, tab]);
+  }, [sel, page, hiRow, hiCol, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Keeps what was typed in the cell being edited; `move` goes on to the next editable cell. */
+  const commit = (value: string | null, move?: 1 | -1) => {
+    if (!editing || !page) return;
+    setCell(tab.id, page, editing.r, editing.c, value);
+    if (!move) return setEditing(null);
+    let c = editing.c + move;
+    while (c >= 0 && c < page.columns.length && !canEdit(c)) c += move;
+    if (c >= 0 && c < page.columns.length) {
+      setSel({ r: editing.r, c });
+      setEditing({ r: editing.r, c });
+    } else setEditing(null);
+  };
+
+  const cellMenu = (e: React.MouseEvent, r: number, c: number) => {
+    if (!page || tab.kind === 'db') return;
+    e.preventDefault();
+    setSel({ r, c });
+    const v = page.rows[r][c];
+    const changed = !!edits && cellKey(r, c) in edits;
+    const items: MenuItem[] = [];
+    if (canEdit(c)) items.push({ label: 'Edit here', icon: 'pencil', onClick: () => setEditing({ r, c }) });
+    items.push(
+      { label: 'Open in popup', icon: 'maximize', onClick: () => showCell(tab, page, r, c) },
+      { label: 'Copy value', icon: 'copy', divider: true, onClick: () => navigator.clipboard.writeText(cellText(changed ? edits![cellKey(r, c)] : v)).then(() => toast('Cell copied')) },
+      { label: 'Copy as WHERE', icon: 'code', onClick: () => navigator.clipboard.writeText(whereOf(driver, page.columns[c], v)).then(() => toast('Condition copied')) },
+    );
+    if (canEdit(c)) items.push({ label: 'Set NULL', icon: 'circleOff', divider: true, onClick: () => setCell(tab.id, page, r, c, null) });
+    if (changed) items.push({ label: 'Undo change', icon: 'undo', onClick: () => undoCell(tab.id, r, c) });
+    openMenu(e, items);
+  };
 
   const sortBy = (col: string) => {
     if (tab.view.sort !== col) setView(tab.id, { sort: col, desc: false });
@@ -127,7 +180,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
         </colgroup>
         <thead>
           <tr>
-            <th className="rn" title="Click a column header or a row number to highlight it. Double-click a cell to see its full value. Esc clears.">
+            <th className="rn" title="Click a column header or a row number to highlight it. Double-click a cell to edit it; right-click for its full value. Esc clears.">
               {canPick && (
                 <input
                   type="checkbox"
@@ -208,7 +261,10 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                   )}
                   {(tab.view.offset + r + 1).toLocaleString()}
                 </td>
-                {row.map((val, c) => {
+                {row.map((orig, c) => {
+                  const key = cellKey(r, c);
+                  const changed = !!edits && key in edits;
+                  const val = changed ? edits![key] : orig;
                   const isNull = val === null;
                   const text = isNull ? 'NULL' : cellText(val);
                   const shown = text.length > 300 ? `${text.slice(0, 300)}…` : text;
@@ -218,18 +274,49 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                     isOverview && c === 0 ? 'link' : '',
                     inRow ? 'xr' : '',
                     hiCol === page.columns[c] ? 'xc' : '',
+                    changed ? 'chg' : '',
                   ].filter(Boolean).join(' ');
+                  if (editing?.r === r && editing?.c === c) {
+                    return (
+                      <td key={c} className="editing">
+                        <input
+                          autoFocus
+                          defaultValue={val === null ? '' : cellText(val)}
+                          placeholder={val === null ? 'NULL' : ''}
+                          spellCheck={false}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onKeyDown={(e) => {
+                            const input = e.currentTarget;
+                            const typed = () => (val === null && input.value === '' ? null : input.value);
+                            if (e.key === 'Enter') { e.preventDefault(); settled.current = true; commit(typed()); }
+                            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); settled.current = true; setEditing(null); }
+                            else if (e.key === 'Tab') { e.preventDefault(); settled.current = true; commit(typed(), e.shiftKey ? -1 : 1); }
+                          }}
+                          onBlur={(e) => !settled.current && commit(val === null && e.currentTarget.value === '' ? null : e.currentTarget.value)}
+                          data-testid="cell-input"
+                        />
+                      </td>
+                    );
+                  }
                   return (
                     <td
                       key={c}
                       className={cls || undefined}
+                      title={changed ? `Was: ${original(page, r, c) ?? 'NULL'}` : undefined}
                       onClick={() => {
                         setSel({ r, c });
                         if (isOverview && c === 0 && state?.refs?.[r]) openTable(tab.sourceId, state.refs[r], String(val));
                       }}
-                      onDoubleClick={() => !isOverview && showCell(tab, page, r, c)}
+                      onDoubleClick={() => canEdit(c) && setEditing({ r, c })}
+                      onContextMenu={(e) => cellMenu(e, r, c)}
+                      data-testid={`cell-${r}-${c}`}
                     >
                       {isOverview && c === 2 && typeof val === 'number' ? val.toLocaleString() : shown.replace(/\r?\n/g, ' ↵ ')}
+                      {changed && (
+                        <button className="cell-undo" title={`Undo: was ${original(page, r, c) ?? 'NULL'}`} onClick={(e) => { e.stopPropagation(); undoCell(tab.id, r, c); }}>
+                          <Icon name="undo" />
+                        </button>
+                      )}
                     </td>
                   );
                 })}

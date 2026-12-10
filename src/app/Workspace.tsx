@@ -3,6 +3,7 @@ import { DataGrid } from '../features/grid/DataGrid';
 import { GridBar } from '../features/grid/GridBar';
 import { FilterChips } from '../features/grid/FilterChips';
 import { SelectionBar } from '../features/grid/SelectionBar';
+import { EditBar } from '../features/grid/EditBar';
 import { QueryEditor } from '../features/query/QueryEditor';
 import { StructureView } from '../features/structure/StructureView';
 
@@ -20,6 +21,7 @@ export function Workspace() {
   return (
     <section className="workspace">
       {tab.kind === 'query' && <QueryEditor key={tab.id} tab={tab} />}
+      {tab.kind === 'table' && <EditBar tab={tab} />}
       <GridBar key={`bar-${tab.id}`} tab={tab} />
       <FilterChips tab={tab} />
       <SelectionBar tab={tab} />
