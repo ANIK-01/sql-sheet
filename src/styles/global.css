@@ -561,11 +561,18 @@ button.link.muted-link { color: var(--ink3); }
 .st-summary .spacer { flex: 1 1 0; }
 .small-btn { height: 24px; padding: 0 8px; font-size: 12px; }
 .small-btn svg { width: 13px; height: 13px; }
-.st-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; }
-.st-main { overflow: auto; padding: 8px 10px 20px; min-width: 0; }
-.st-side { overflow: auto; border-left: 1px solid var(--line); background: var(--side); padding-bottom: 16px; }
-@media (max-width: 1050px) { .st-body { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; } .st-main { overflow: visible; } .st-side { border-left: 0; border-top: 1px solid var(--line); overflow: visible; } }
-.st-grid.st-compact { max-width: none; font-size: 12px; table-layout: fixed; width: 100%; min-width: 620px; }
+.st-body { flex: 1; min-height: 0; display: flex; }
+.st-body.dragging { cursor: col-resize; user-select: none; }
+.st-main { flex: 1 1 0; overflow: auto; padding: 0 10px 20px; min-width: 0; }
+.st-side { flex: none; overflow: auto; background: var(--side); padding-bottom: 16px; }
+.st-side-in { min-width: 200px; }
+.st-vsplit { flex: none; width: 7px; user-select: none; touch-action: none; margin: 0 -3px; position: relative; z-index: 2; cursor: col-resize; }
+.st-vsplit::before { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--line); }
+.st-vsplit:hover::before, .st-body.dragging .st-vsplit::before { left: 2px; width: 3px; background: var(--accent); }
+.st-grid.st-compact { max-width: none; font-size: 12px; table-layout: fixed; width: 100%; min-width: 560px; }
+.st-grid.st-compact { overflow: visible; }
+.st-grid.st-compact thead th { position: sticky; top: 0; z-index: 1; background: var(--head); box-shadow: inset 0 -1px 0 var(--line); }
+.st-main > .st-grid.st-compact { margin-top: 8px; }
 .st-grid.st-compact .st-in { min-width: 0; width: 100%; }
 .st-grid.st-compact th.st-grip, .st-grid.st-compact td.st-grip { width: 22px; }
 .st-grid.st-compact th, .st-grid.st-compact td { height: 25px; padding: 0 4px; }
@@ -596,3 +603,6 @@ button.link.muted-link { color: var(--ink3); }
 .col-opts { display: flex; gap: 16px; }
 .col-opts label { display: inline-flex; align-items: center; gap: 6px; }
 .col-opts label.off { opacity: .5; }
+.st-grid.st-compact thead th:first-child { border-top-left-radius: var(--r); }
+.st-grid.st-compact thead th:last-child { border-top-right-radius: var(--r); }
+.st-main > .grid-error, .st-main > .grid-empty { margin-top: 8px; }

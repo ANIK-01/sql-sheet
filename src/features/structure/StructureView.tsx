@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type IndexType } from '../../api';
 import { patchTab, set, useApp, type MenuItem, type Tab } from '../../state/store';
 import { openMenu } from '../../shared/Menu';
@@ -11,6 +11,7 @@ import { isAuto, type DraftFk } from './draft';
 import { ForeignKeyDialog } from './ForeignKeyDialog';
 import { ColumnDialog } from './ColumnDialog';
 import { TableDialog } from './TableDialog';
+import { clampSide, saveSideWidth, savedSideWidth, SIDE_DEFAULT } from './sideWidth';
 
 const isAutoCol = (c: DraftColumn) => !!c.orig && isAuto(c.orig);
 import { ModeSwitch } from './ModeSwitch';
@@ -27,6 +28,38 @@ export function StructureView({ tab }: { tab: Tab }) {
   const draft = useApp((s) => s.structureDrafts[tab.id]);
   const driver = useApp((s) => s.sources[tab.sourceId]?.info.driver ?? '');
   const [error, setError] = useState('');
+  const [sideW, setSideW] = useState(savedSideWidth);
+  const [dragging, setDragging] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    setDragging(true);
+    let last = sideW;
+    const move = (ev: PointerEvent) => {
+      const r = bodyRef.current?.getBoundingClientRect();
+      if (!r) return;
+      last = clampSide(r.right - ev.clientX, r.width);
+      setSideW(last);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      setDragging(false);
+      saveSideWidth(last);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  const resetSide = () => {
+    setSideW(SIDE_DEFAULT);
+    saveSideWidth(SIDE_DEFAULT);
+  };
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState(false);
   const [indexEdit, setIndexEdit] = useState<DraftIndex | 'new' | null>(null);
@@ -169,7 +202,7 @@ export function StructureView({ tab }: { tab: Tab }) {
           {editable && <button className="small-btn" onClick={() => setTableEdit(true)} data-testid="edit-table"><Icon name="pencil" />Table</button>}
         </div>
       )}
-      <div className="st-body">
+      <div className={`st-body${dragging ? ' dragging' : ''}`} ref={bodyRef}>
         <div className="st-main">
           {error && <div className="grid-error">{error}</div>}
           {draft && data && (
@@ -240,7 +273,11 @@ export function StructureView({ tab }: { tab: Tab }) {
           {!data && !error && <div className="grid-empty">Reading structure…</div>}
         </div>
         {draft && data && (
-          <aside className="st-side">
+          <div className="st-vsplit" onPointerDown={startDrag} onDoubleClick={resetSide} title="Drag to resize. Double-click to reset." data-testid="structure-split" />
+        )}
+        {draft && data && (
+          <aside className="st-side" style={{ width: sideW }} data-testid="structure-side">
+            <div className="st-side-in">
             <div className="st-side-h">
               <Icon name="key" />Indexes <span className="muted">{draft.indexes.filter((i) => !i.dropped).length}</span>
               <span className="spacer" />
@@ -289,6 +326,7 @@ export function StructureView({ tab }: { tab: Tab }) {
                 </div>
               </>
             )}
+            </div>
           </aside>
         )}
       </div>
