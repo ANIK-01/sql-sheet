@@ -2,41 +2,21 @@ import { useRef } from 'react';
 import { patchTab, useApp, type Tab } from '../../state/store';
 import { Icon } from '../../shared/Icon';
 import { runQuery } from './actions';
+import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
 
 export function QueryEditor({ tab }: { tab: Tab }) {
   const src = useApp((s) => s.sources[tab.sourceId]);
   const busy = useApp((s) => !!s.pages[tab.id]?.loading);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<SqlEditorHandle>(null);
 
   const run = () => {
-    const ed = ref.current;
-    if (!ed) return;
-    const selected = ed.value.slice(ed.selectionStart, ed.selectionEnd);
-    runQuery(tab.id, selected.trim() ? selected : ed.value);
+    const selected = ref.current?.selection() ?? '';
+    runQuery(tab.id, selected.trim() ? selected : (useApp.getState().tabs.find((t) => t.id === tab.id)?.sql ?? ''));
   };
 
   return (
     <div className="editor-wrap">
-      <textarea
-        ref={ref}
-        className="editor"
-        spellCheck={false}
-        autoFocus
-        placeholder="SELECT * FROM table_name LIMIT 100;"
-        value={tab.sql ?? ''}
-        onChange={(e) => patchTab(tab.id, { sql: e.target.value })}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            e.preventDefault();
-            run();
-          } else if (e.key === 'Tab' && !e.shiftKey) {
-            e.preventDefault();
-            const ed = e.currentTarget;
-            ed.setRangeText('  ', ed.selectionStart, ed.selectionEnd, 'end');
-            patchTab(tab.id, { sql: ed.value });
-          }
-        }}
-      />
+      <SqlEditor ref={ref} value={tab.sql ?? ''} driver={src?.info.driver ?? 'mysql'} onChange={(sql) => patchTab(tab.id, { sql })} onRun={run} />
       <div className="editor-bar">
         {src && !src.info.flat && (
           <select value={tab.db ?? ''} title="Database to run on" onChange={(e) => patchTab(tab.id, { db: e.target.value })}>
