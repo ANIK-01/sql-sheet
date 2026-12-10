@@ -174,6 +174,15 @@ impl Store {
         })
     }
 
+    /// Takes one file off the list (the file itself is not touched).
+    pub fn forget_recent(&self, path: &str) -> AppResult<()> {
+        self.update(|d| d.recent_files.retain(|f| f.path != path))
+    }
+
+    pub fn clear_recent(&self) -> AppResult<()> {
+        self.update(|d| d.recent_files.clear())
+    }
+
     // ----- SSH server keys -----
 
     pub fn known_host(&self, host_port: &str) -> Option<String> {

@@ -42,6 +42,9 @@ export const api = {
       return call<SqlImportResult>('import_sql_file', { sourceId, db, path, importId, onProgress: channel });
     },
     recent: () => call<RecentFile[]>('recent_files'),
+    /** Takes a file off Recent files (the file itself stays). */
+    forgetRecent: (path: string) => call<RecentFile[]>('forget_recent_file', { path }),
+    clearRecent: () => call<RecentFile[]>('clear_recent_files'),
   },
 
   browse: {

@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
-import type { TableInfo } from '../../api';
-import { set, useApp } from '../../state/store';
+import { ask } from '@tauri-apps/plugin-dialog';
+import { revealItemInDir } from '@tauri-apps/plugin-opener';
+import { api, type TableInfo } from '../../api';
+import { set, toast, useApp } from '../../state/store';
 import { fileName, fmt } from '../../shared/format';
 import { Icon } from '../../shared/Icon';
 import { openTable } from '../tabs/actions';
@@ -108,6 +110,26 @@ function SourceChildren({ sourceId, q, showAll }: { sourceId: string; q: string;
   );
 }
 
+/** Takes one file off Recent files. */
+async function forgetRecent(path: string) {
+  try {
+    set({ recent: await api.files.forgetRecent(path) });
+  } catch (e) {
+    toast(String((e as Error).message ?? e), true);
+  }
+}
+
+/** Empties Recent files after asking. */
+async function clearRecent() {
+  const yes = await ask('Remove every file from Recent files? The files themselves are not touched.', { title: 'Clear recent files', kind: 'warning', okLabel: 'Clear', cancelLabel: 'Cancel' }).catch(() => false);
+  if (!yes) return;
+  try {
+    set({ recent: await api.files.clearRecent() });
+  } catch (e) {
+    toast(String((e as Error).message ?? e), true);
+  }
+}
+
 export function Sidebar({ width }: { width: number }) {
   const saved = useApp((s) => s.saved);
   const sources = useApp((s) => s.sources);
@@ -145,12 +167,12 @@ export function Sidebar({ width }: { width: number }) {
 
   return (
     <aside className="sidebar" style={{ width }}>
-      <label className="sb-search" title="Search servers, databases and files by name (Enter opens the first match, Esc clears)">
+      <label className="sb-search" title="Find servers, databases and files by name. Enter opens the first match, Esc clears.">
         <Icon name="search" />
         <input
           id="sidebar-search"
           type="search"
-          placeholder="Search servers, DBs, files"
+          placeholder="Search"
           value={search}
           onChange={(e) => set({ sidebarSearch: e.target.value })}
           onKeyDown={(e) => {
@@ -222,9 +244,30 @@ export function Sidebar({ width }: { width: number }) {
         );
       })}
 
-      {view.shownRecent.length > 0 && <div className="sb-head">Recent files</div>}
+      {view.shownRecent.length > 0 && (
+        <div className="sb-head sb-head-row">
+          Recent files
+          <button className="link small" onClick={clearRecent} title="Empty this list (your files are not touched)" data-testid="clear-recent">Clear</button>
+        </div>
+      )}
       {view.shownRecent.map((r) => (
-        <TreeNode key={r.path} icon={fileIcon(r.kind)} label={fileName(r.path)} match={q} title={r.path} testId={`recent-${fileName(r.path)}`} onClick={() => openPaths([r.path])} />
+        <TreeNode
+          key={r.path}
+          icon={fileIcon(r.kind)}
+          label={fileName(r.path)}
+          match={q}
+          title={r.path}
+          testId={`recent-${fileName(r.path)}`}
+          onClick={() => openPaths([r.path])}
+          onMenu={(e) =>
+            openMenu(e, [
+              { label: 'Open', icon: 'fileImport', onClick: () => openPaths([r.path]) },
+              { label: 'Show in folder', icon: 'folder', onClick: () => revealItemInDir(r.path).catch(() => toast('Could not open the folder.', true)) },
+              { label: 'Remove from recent', icon: 'x', divider: true, onClick: () => forgetRecent(r.path) },
+            ])
+          }
+          actions={<RowButton icon="x" title="Remove from recent (the file stays)" testId={`forget-${fileName(r.path)}`} onClick={() => forgetRecent(r.path)} />}
+        />
       ))}
     </aside>
   );

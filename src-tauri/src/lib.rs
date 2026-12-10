@@ -75,6 +75,8 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::recent_files,
+            commands::settings::forget_recent_file,
+            commands::settings::clear_recent_files,
         ])
         .build(tauri::generate_context!())
         .expect("error while starting SQL Sheet")
