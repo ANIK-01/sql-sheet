@@ -52,6 +52,7 @@ const PATHS: Record<string, string> = {
   fileExport: 'M14 3v5h5M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3l5 5v5M13 19h8M18 16l3 3-3 3',
   fileImport: 'M14 3v5h5M14 3H7a2 2 0 0 0-2 2v6M14 3l5 5v11a2 2 0 0 1-2 2h-5M2 16h8M7 13l3 3-3 3',
   calendar: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16M8 15h2M14 15h2M8 18h2',
+  columns: 'M4 5h16v14H4zM9.3 5v14M14.7 5v14',
   grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
 };
 

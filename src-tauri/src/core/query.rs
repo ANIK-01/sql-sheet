@@ -183,7 +183,9 @@ impl<'a> Where<'a> {
 
 fn build_where<'a>(d: &'a dyn Dialect, columns: &[Column], req: &PageRequest, render: Render) -> Where<'a> {
     let mut w = Where::new(d, render);
-    w.search(columns, &req.filter);
+    let on = req.searches(columns.iter().map(|c| c.name.as_str()));
+    let searched: Vec<Column> = columns.iter().zip(on).filter(|(_, s)| *s).map(|(c, _)| c.clone()).collect();
+    w.search(&searched, &req.filter);
     for f in &req.column_filters {
         if let Some(col) = columns.iter().find(|c| c.name == f.column) {
             w.column(col, f);
@@ -320,6 +322,15 @@ mod tests {
         let c = count(&Test, &t, &cols(), &PageRequest::default());
         assert_eq!(c.sql, r#"SELECT COUNT(*) FROM "public"."users""#);
         assert!(c.params.is_empty());
+    }
+
+    #[test]
+    fn filter_in_searched_columns_only() {
+        let t = TableRef { db: None, schema: None, name: "users".into() };
+        let req = PageRequest { limit: 10, filter: "ab".into(), column_search: "ME".into(), ..Default::default() };
+        let s = select_page(&Test, &t, &cols(), &req);
+        assert_eq!(s.sql, r#"SELECT * FROM "users" WHERE CAST("na""me" AS TEXT) LIKE $1 LIMIT 10 OFFSET 0"#);
+        assert_ne!(req.filter_key(), PageRequest { column_search: String::new(), ..req.clone() }.filter_key());
     }
 
     fn cf(column: &str, op: FilterOp, value: &str, value2: &str) -> ColumnFilter {

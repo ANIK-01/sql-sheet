@@ -124,7 +124,10 @@ export function setView(id: string, patch: Partial<View>) {
 function applyView(id: string, patch: Partial<View>) {
   const t = get().tabs.find((x) => x.id === id);
   if (!t) return;
-  const resetOffset = 'filter' in patch || 'columnFilters' in patch || 'sort' in patch || 'desc' in patch || 'limit' in patch;
+  // the column search only hides columns, unless a row filter searches them
+  const onlyColumns = Object.keys(patch).every((k) => k === 'columnSearch') && !t.view.filter.trim();
+  if (onlyColumns) return patchTab(id, { view: { ...t.view, ...patch } });
+  const resetOffset = 'filter' in patch || 'columnFilters' in patch || 'sort' in patch || 'desc' in patch || 'limit' in patch || 'columnSearch' in patch;
   patchTab(id, { view: { ...t.view, ...(resetOffset ? { offset: 0 } : {}), ...patch } });
   loadPage(id);
 }

@@ -58,6 +58,7 @@ pub struct View {
     pub sort: Option<String>,
     pub desc: bool,
     pub filter: String,
+    pub column_search: String,
     pub column_filters: Vec<ColumnFilter>,
     /// Export only these rows of one page (ticked in the grid).
     pub pick: Option<Pick>,
@@ -92,6 +93,7 @@ impl View {
             sort: self.sort.clone(),
             desc: self.desc,
             filter: self.filter.clone(),
+            column_search: self.column_search.clone(),
             column_filters: self.column_filters.clone(),
         }
     }

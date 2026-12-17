@@ -100,6 +100,8 @@ export interface PageRequest {
   sort: string | null;
   desc: boolean;
   filter: string;
+  /** When set, `filter` searches only the columns whose name contains this text. */
+  columnSearch?: string;
   columnFilters: ColumnFilter[];
 }
 

@@ -4,7 +4,7 @@ import type { Page } from '../../api';
 import { patchTab, set, toast, type PageState, type Tab } from '../../state/store';
 import { cellText } from '../../shared/format';
 import { openTable, setView } from '../tabs/actions';
-import { autoWidths, numericColumns } from './columns';
+import { autoWidths, numericColumns, shownColumns } from './columns';
 import { Icon } from '../../shared/Icon';
 import { openFilterBox } from './filters';
 import { canAddRow } from '../edit/actions';
@@ -41,6 +41,19 @@ function showCell(tab: Tab, page: Page, r: number, c: number) {
 }
 
 /** The sheet: sticky header and row numbers, only visible rows are drawn. */
+/** The name with the part that matches the column search marked. */
+function marked(name: string, q: string) {
+  const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (at < 0) return name;
+  return (
+    <>
+      {name.slice(0, at)}
+      <mark>{name.slice(at, at + q.length)}</mark>
+      {name.slice(at + q.length)}
+    </>
+  );
+}
+
 export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefined }) {
   const wrap = useRef<HTMLDivElement>(null);
   const page = state?.page ?? null;
@@ -60,6 +73,10 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const numeric = useMemo(() => state?.numeric ?? (page ? numericColumns(page) : []), [page, state?.numeric]);
   const auto = useMemo(() => (page ? autoWidths(page) : []), [page]);
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
+  // the column search shows only the columns whose name matches; indexes stay those of the page
+  const colSearch = (tab.view.columnSearch ?? '').trim();
+  const vis = useMemo(() => (page ? shownColumns(page.columns, colSearch) : []), [page, colSearch]);
+  const shown = useMemo(() => new Set(vis), [vis]);
   // rows of tables, views and results can be ticked for export; table rows also for deleting
   const canPick = canTick(tab);
   const canDelete = canAddRow(tab);
@@ -115,7 +132,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     setCell(tab.id, page, editing.r, editing.c, value);
     if (!move) return setEditing(null);
     let c = editing.c + move;
-    while (c >= 0 && c < page.columns.length && !canEdit(c)) c += move;
+    while (c >= 0 && c < page.columns.length && !(canEdit(c) && shown.has(c))) c += move;
     if (c >= 0 && c < page.columns.length) {
       setSel({ r: editing.r, c });
       setEditing({ r: editing.r, c });
@@ -164,11 +181,14 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     const text = tab.message || (tab.kind === 'query' ? 'Write a query and press Run (Ctrl+Enter).' : state?.loading ? 'Loading…' : '');
     return <div className="grid-wrap"><div className="grid-empty">{text}</div></div>;
   }
+  if (!vis.length) {
+    return <div className="grid-wrap"><div className="grid-empty" data-testid="no-columns">No columns match “{colSearch}”. Press Esc in the column box to show them all.</div></div>;
+  }
 
   const items = v.getVirtualItems();
   const top = items[0]?.start ?? 0;
   const bottom = v.getTotalSize() - (items[items.length - 1]?.end ?? 0);
-  const totalWidth = rnWidth + widths.reduce((a, b) => a + b, 0);
+  const totalWidth = rnWidth + vis.reduce((a, i) => a + widths[i], 0);
   const isOverview = tab.kind === 'db';
 
   return (
@@ -176,7 +196,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
       <table className="grid" style={{ width: totalWidth }} data-testid="grid">
         <colgroup>
           <col style={{ width: rnWidth }} />
-          {widths.map((w, i) => <col key={i} style={{ width: w }} />)}
+          {vis.map((i) => <col key={i} style={{ width: widths[i] }} />)}
         </colgroup>
         <thead>
           <tr>
@@ -197,12 +217,13 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
               )}
               #
             </th>
-            {page.columns.map((c, i) => {
+            {vis.map((i) => {
+              const c = page.columns[i];
               const sorted = tab.view.sort === c;
               const filtered = tab.view.columnFilters.some((f) => f.column === c);
               return (
                 <th key={i} title={`Highlight column ${c}`} onClick={() => setHiCol((x) => (x === c ? null : c))} data-col={c} className={hiCol === c ? 'xc' : undefined}>
-                  <span className="hd">{c}</span>
+                  <span className="hd">{marked(c, colSearch)}</span>
                   {page.types[i] && <span className="ty">{page.types[i]}</span>}
                   <button
                     className={`sortbtn${sorted ? ' on' : ''}`}
@@ -261,7 +282,8 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                   )}
                   {(tab.view.offset + r + 1).toLocaleString()}
                 </td>
-                {row.map((orig, c) => {
+                {vis.map((c) => {
+                  const orig = row[c];
                   const key = cellKey(r, c);
                   const changed = !!edits && key in edits;
                   const val = changed ? edits![key] : orig;

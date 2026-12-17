@@ -23,3 +23,9 @@ export function autoWidths(p: Page): number[] {
     return Math.round(Math.min(380, Math.max(64, chars * 7.4 + 22, Math.min(300, header))));
   });
 }
+
+/** Indexes of the columns whose name contains `search` (all of them when it is empty). */
+export function shownColumns(columns: string[], search: string | undefined): number[] {
+  const q = (search ?? '').trim().toLowerCase();
+  return columns.map((_, i) => i).filter((i) => !q || columns[i].toLowerCase().includes(q));
+}
