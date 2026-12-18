@@ -16,6 +16,8 @@ import { clampSide, saveSideWidth, savedSideWidth, SIDE_DEFAULT } from './sideWi
 const isAutoCol = (c: DraftColumn) => !!c.orig && isAuto(c.orig);
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
+import { ColumnSearch, nameMatches } from '../grid/ColumnSearch';
+import { setView } from '../tabs/actions';
 
 const TYPES: Record<string, string[]> = {
   mysql: ['int(11)', 'bigint(20)', 'tinyint(1)', 'decimal(10,2)', 'double', 'varchar(255)', 'text', 'longtext', 'date', 'datetime', 'timestamp', 'time', 'json', 'blob'],
@@ -24,6 +26,19 @@ const TYPES: Record<string, string[]> = {
 };
 
 /** The structure tab: columns (editable), keys, indexes, comments; Preview SQL and Apply. */
+/** Column names joined with commas, with the part matching the column search marked. */
+function joined(names: string[], q: string) {
+  return names.map((n, k) => {
+    const at = q ? n.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    return (
+      <span key={k}>
+        {k > 0 && ', '}
+        {at < 0 ? n : <>{n.slice(0, at)}<mark>{n.slice(at, at + q.length)}</mark>{n.slice(at + q.length)}</>}
+      </span>
+    );
+  });
+}
+
 export function StructureView({ tab }: { tab: Tab }) {
   const draft = useApp((s) => s.structureDrafts[tab.id]);
   const driver = useApp((s) => s.sources[tab.sourceId]?.info.driver ?? '');
@@ -172,14 +187,25 @@ export function StructureView({ tab }: { tab: Tab }) {
       </span>
     );
 
+  // Find columns: new columns always show, and a renamed one shows under its old name too
+  const search = (tab.view.columnSearch ?? '').trim();
+  const showCol = (c: DraftColumn) => !c.orig || nameMatches(search, c.name, c.orig.name);
+  const shownCols = draft ? draft.columns.filter(showCol).length : 0;
+  const usesMatch = (cols: string[]) => !search || cols.some((c) => nameMatches(search, c.replace(/ DESC$/, '')));
+  const newColumn = () => {
+    if (search) setView(tab.id, { columnSearch: '' });
+    addColumn(tab.id);
+  };
+
   return (
     <>
       <div className="gridbar">
         <ModeSwitch tab={tab} />
-        <span className="muted small">{data ? `${data.columns.length} column${data.columns.length === 1 ? '' : 's'}` : ''}</span>
+        {draft && data && <ColumnSearch tab={tab} shown={shownCols} total={draft.columns.length} />}
+        <span className="muted small">{data && !search ? `${data.columns.length} column${data.columns.length === 1 ? '' : 's'}` : ''}</span>
         <span className="spacer" />
         <button className="icon" onClick={load} disabled={loading} title={count ? 'Refresh: read the structure again (your changes are discarded)' : 'Refresh: read the structure again'} data-testid="refresh-structure"><Icon name="refresh" /></button>
-        {editable && <button onClick={() => addColumn(tab.id)} disabled={!data} data-testid="add-column"><Icon name="plus" />Column</button>}
+        {editable && <button onClick={newColumn} disabled={!data} data-testid="add-column"><Icon name="plus" />Column</button>}
         <button onClick={() => setPreview(true)} disabled={!data} data-testid="preview-sql"><Icon name="code" />Preview SQL</button>
       </div>
       {count > 0 && (
@@ -217,7 +243,7 @@ export function StructureView({ tab }: { tab: Tab }) {
                 </tr>
               </thead>
               <tbody>
-                {draft.columns.map((c, i) => (
+                {draft.columns.map((c, i) => showCol(c) && (
                   <tr
                     key={c.key}
                     className={`${c.dropped ? 'dropped' : !c.orig ? 'added' : ''}${dropAt === i && dragKey && dragKey !== c.key ? ' drop-here' : ''}`}
@@ -230,7 +256,7 @@ export function StructureView({ tab }: { tab: Tab }) {
                         <Icon name="grip" />
                       </td>
                     )}
-                    <td>{cellInput(c, 'name')}{movedKeys.has(c.key) && <span className="st-moved">moved</span>}</td>
+                    <td className={search && nameMatches(search, c.name) ? 'st-name-hit' : undefined}>{cellInput(c, 'name')}{movedKeys.has(c.key) && <span className="st-moved">moved</span>}</td>
                     <td>{cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' })}</td>
                     <td className="st-narrow">
                       <div className={`st-cell${fieldChanged(c, 'nullable') ? ' changed' : ''}`}>
@@ -266,6 +292,9 @@ export function StructureView({ tab }: { tab: Tab }) {
                     )}
                   </tr>
                 ))}
+                {shownCols === 0 && (
+                  <tr><td colSpan={20} className="st-none" data-testid="no-columns">No columns match “{search}”. Press Esc in the column box to show them all.</td></tr>
+                )}
               </tbody>
             </table>
           )}
@@ -286,7 +315,7 @@ export function StructureView({ tab }: { tab: Tab }) {
             <div data-testid="structure-indexes">
               {draft.indexes.length === 0 && <div className="st-none">No indexes</div>}
               {draft.indexes.map((i) => (
-                <div key={i.key} className={`st-card${i.dropped ? ' dropped' : !i.orig ? ' added' : indexChanged(i) ? ' changed' : ''}`}>
+                <div key={i.key} className={`st-card${usesMatch(i.columns) ? '' : ' faded'}${i.dropped ? ' dropped' : !i.orig ? ' added' : indexChanged(i) ? ' changed' : ''}`}>
                   <div className="st-card-h">
                     <b title={i.name}>{i.name}</b>
                     <span className={`st-key ${i.type === 'primary' ? 'pk' : 'ix'}`}>{i.type === 'primary' ? 'PK' : i.type === 'unique' ? 'UQ' : i.type === 'fulltext' ? 'FT' : 'IX'}</span>
@@ -297,7 +326,7 @@ export function StructureView({ tab }: { tab: Tab }) {
                       <button className="st-undo" title={i.dropped ? 'Undo remove' : `Remove ${i.name}`} onClick={() => toggleDropIndex(tab.id, i.key)} data-testid={`ix-drop-${i.name}`}><Icon name={i.dropped ? 'undo' : 'trash'} /></button>
                     )}
                   </div>
-                  <div className="st-card-b">{i.columns.map((c) => c.replace(/ DESC$/, ' ↓')).join(', ')}</div>
+                  <div className="st-card-b">{joined(i.columns.map((c) => c.replace(/ DESC$/, ' ↓')), search)}</div>
                 </div>
               ))}
             </div>
@@ -311,7 +340,7 @@ export function StructureView({ tab }: { tab: Tab }) {
                 <div data-testid="structure-fks">
                   {draft.fks.length === 0 && <div className="st-none">No foreign keys</div>}
                   {draft.fks.map((f) => (
-                    <div key={f.key} className={`st-card${f.dropped ? ' dropped' : !f.orig ? ' added' : fkChanged(f) ? ' changed' : ''}`}>
+                    <div key={f.key} className={`st-card${usesMatch(f.columns) ? '' : ' faded'}${f.dropped ? ' dropped' : !f.orig ? ' added' : fkChanged(f) ? ' changed' : ''}`}>
                       <div className="st-card-h">
                         <b title={f.name}>{f.name}</b>
                         <span className="spacer" />
@@ -319,7 +348,7 @@ export function StructureView({ tab }: { tab: Tab }) {
                         {editable && fkChanged(f) && <button className="st-undo" title="Undo: put the key back as it is" onClick={() => undoFk(tab.id, f.key)}><Icon name="undo" /></button>}
                         {editable && caps.foreignKeys && <button className="st-undo" title={f.dropped ? 'Undo remove' : `Remove ${f.name}`} onClick={() => toggleDropFk(tab.id, f.key)} data-testid={`fk-drop-${f.name}`}><Icon name={f.dropped ? 'undo' : 'trash'} /></button>}
                       </div>
-                      <div className="st-card-b">{f.columns.join(', ')} → {f.refSchema && f.refSchema !== 'public' ? `${f.refSchema}.` : ''}{f.refTable}.{f.refColumns.join(', ')}</div>
+                      <div className="st-card-b">{joined(f.columns, search)} → {f.refSchema && f.refSchema !== 'public' ? `${f.refSchema}.` : ''}{f.refTable}.{f.refColumns.join(', ')}</div>
                       <div className="st-card-b muted">delete {f.onDelete || 'NO ACTION'} · update {f.onUpdate || 'NO ACTION'}</div>
                     </div>
                   ))}

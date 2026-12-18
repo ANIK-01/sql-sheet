@@ -616,3 +616,7 @@ button.link.muted-link { color: var(--ink3); }
   .gridbar .filter { flex-basis: 200px; }
   .gridbar .filter.colsearch { flex-basis: 160px; }
 }
+.st-card.faded { opacity: 0.4; }
+.st-card.faded:hover { opacity: 0.8; }
+.st-card-b mark { background: color-mix(in srgb, #f5c542 45%, transparent); color: inherit; border-radius: 2px; padding: 0; }
+.st-name-hit .st-in { box-shadow: inset 2px 0 0 #e2b93b; }
