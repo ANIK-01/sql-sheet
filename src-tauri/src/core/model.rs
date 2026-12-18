@@ -97,6 +97,8 @@ pub struct PageRequest {
     pub desc: bool,
     /// Text searched in every column.
     pub filter: String,
+    /// When set, `filter` searches only the columns whose name contains this text.
+    pub column_search: String,
     /// Per-column filters, all of which must match.
     pub column_filters: Vec<ColumnFilter>,
 }
@@ -108,10 +110,22 @@ impl PageRequest {
 
     /// Identifies the filtering (not sort or page), e.g. to cache row counts.
     pub fn filter_key(&self) -> String {
-        if self.column_filters.is_empty() {
-            return self.filter.trim().to_string();
+        let mut key = self.filter.trim().to_string();
+        if !key.is_empty() && !self.column_search.trim().is_empty() {
+            key = format!("{key}\u{2}{}", self.column_search.trim().to_lowercase());
         }
-        format!("{}\u{1}{}", self.filter.trim(), serde_json::to_string(&self.column_filters).unwrap_or_default())
+        if self.column_filters.is_empty() {
+            return key;
+        }
+        format!("{key}\u{1}{}", serde_json::to_string(&self.column_filters).unwrap_or_default())
+    }
+
+    /// Whether `filter` searches the column `name`: every column, or those the column search matches.
+    /// A column search that matches no column searches every column.
+    pub fn searches<'a>(&self, names: impl Iterator<Item = &'a str> + Clone) -> Vec<bool> {
+        let q = self.column_search.trim().to_lowercase();
+        let hits: Vec<bool> = names.map(|n| q.is_empty() || n.to_lowercase().contains(&q)).collect();
+        if hits.iter().any(|&h| h) { hits } else { vec![true; hits.len()] }
     }
 }
 

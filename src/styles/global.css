@@ -202,7 +202,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .sx-st { color: var(--sx-st); } .sx-nu { color: var(--sx-nu); } .sx-cm { color: var(--sx-cm); font-style: italic; }
 .sx-id { color: var(--sx-id); } .sx-op { color: var(--sx-op); }
 .editor-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex-wrap: wrap; }
-.gridbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.gridbar { container: gridbar / inline-size; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .filter { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: var(--r); padding: 0 8px; height: 30px; width: min(280px, 100%); background: var(--panel); color: var(--ink3); }
 .filter input { border: 0; height: 28px; padding: 0; width: 100%; outline: none; background: none; color: var(--ink); }
 .filter:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -606,3 +606,17 @@ button.link.muted-link { color: var(--ink3); }
 .st-grid.st-compact thead th:first-child { border-top-left-radius: var(--r); }
 .st-grid.st-compact thead th:last-child { border-top-right-radius: var(--r); }
 .st-main > .grid-error, .st-main > .grid-empty { margin-top: 8px; }
+.gridbar .filter { width: auto; flex: 0 1 260px; min-width: 130px; }
+.gridbar .filter.colsearch { flex: 0 1 190px; min-width: 120px; }
+.filter .colcount { flex: none; font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.warn-text { color: var(--warn-ink); }
+.grid th .hd mark { background: color-mix(in srgb, #f5c542 45%, transparent); color: inherit; border-radius: 2px; padding: 0; }
+@container gridbar (max-width: 1100px) {
+  .gridbar .gb-wide { display: none; }
+  .gridbar .filter { flex-basis: 200px; }
+  .gridbar .filter.colsearch { flex-basis: 160px; }
+}
+.st-card.faded { opacity: 0.4; }
+.st-card.faded:hover { opacity: 0.8; }
+.st-card-b mark { background: color-mix(in srgb, #f5c542 45%, transparent); color: inherit; border-radius: 2px; padding: 0; }
+.st-name-hit .st-in { box-shadow: inset 2px 0 0 #e2b93b; }

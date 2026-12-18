@@ -24,6 +24,8 @@ export interface View {
   sort: string | null;
   desc: boolean;
   filter: string;
+  /** Shows only the columns whose name contains this text; the row filter then searches only those. */
+  columnSearch?: string;
   columnFilters: ColumnFilter[];
 }
 

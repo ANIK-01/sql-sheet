@@ -9,7 +9,7 @@ import type {
 export * from './types';
 
 /** What an export reads: the grid's filters and sort, or only the ticked rows of one page. */
-type ExportView = Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnFilters'> & { pick?: { offset: number; limit: number; rows: number[] } };
+type ExportView = Pick<PageRequest, 'sort' | 'desc' | 'filter' | 'columnSearch' | 'columnFilters'> & { pick?: { offset: number; limit: number; rows: number[] } };
 export { updates } from './updates';
 export type { Update } from './updates';
 

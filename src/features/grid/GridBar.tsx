@@ -6,6 +6,8 @@ import { useDebounced } from '../../shared/useDebounced';
 import { refreshTab, setView } from '../tabs/actions';
 import { copyViewSql } from './filters';
 import { canAddRow } from '../edit/actions';
+import { shownColumns } from './columns';
+import { ColumnSearch, clearOnEsc } from './ColumnSearch';
 import { ModeSwitch } from '../structure/ModeSwitch';
 import { set } from '../../state/store';
 
@@ -19,6 +21,7 @@ export function GridBar({ tab }: { tab: Tab }) {
   const debounced = useDebounced(filter, 250);
 
   useEffect(() => setFilter(tab.view.filter), [tab.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (debounced !== tab.view.filter) setView(tab.id, { filter: debounced });
   }, [debounced]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -28,6 +31,8 @@ export function GridBar({ tab }: { tab: Tab }) {
   const last = Math.max(0, Math.floor((total - 1) / limit) * limit);
   const go = (o: number) => setView(tab.id, { offset: Math.min(last, Math.max(0, o)) });
   const live = src?.info.kind === 'server';
+  const columns = state?.page?.columns ?? [];
+  const shownCount = shownColumns(columns, tab.view.columnSearch).length;
   const filtering = tab.view.filter || tab.view.columnFilters.length;
   const range = state?.loading ? (filtering ? 'Searching…' : 'Loading…') : state?.page ? `${fmt(total ? offset + 1 : 0)}–${fmt(offset + state.page.rows.length)} of ${fmt(total)}` : '';
 
@@ -35,14 +40,15 @@ export function GridBar({ tab }: { tab: Tab }) {
     <div className="gridbar">
       <ModeSwitch tab={tab} />
       {src && (
-        <span className={`badge ${live ? 'live' : 'file'}`} title={src.info.note || undefined}>
-          {live ? 'Live · ' : ''}{src.info.version}{src.info.viaSsh ? ' · SSH' : ''}
+        <span className={`badge ${live ? 'live' : 'file'}`} title={[live ? `Live · ${src.info.version}` : src.info.version, src.info.note].filter(Boolean).join('\n')}>
+          {live ? <>Live<span className="gb-wide"> · {src.info.version}</span></> : src.info.version}{src.info.viaSsh ? ' · SSH' : ''}
         </span>
       )}
       <label className="filter">
         <Icon name="search" />
-        <input id="row-filter" type="search" placeholder={tab.kind === 'db' ? 'Filter tables' : 'Filter rows'} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input id="row-filter" type="search" placeholder={tab.kind === 'db' ? 'Filter tables' : 'Filter rows'} value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => clearOnEsc(e, () => setFilter(''))} />
       </label>
+      {tab.kind !== 'db' && <ColumnSearch tab={tab} shown={shownCount} total={columns.length} />}
       <span className="spacer" />
       {(tab.kind === 'table' || tab.kind === 'db') && (
         <button className="icon" onClick={() => refreshTab(tab.id)} title="Refresh (F5): reload from the database, keeping filters and sort" data-testid="refresh-tab" disabled={state?.loading}>
@@ -51,12 +57,12 @@ export function GridBar({ tab }: { tab: Tab }) {
       )}
       {canAddRow(tab) && (
         <button onClick={() => set({ addRow: tab.id })} title="Add a row to this table" data-testid="add-row">
-          <Icon name="plus" />Add row
+          <Icon name="plus" /><span className="gb-wide">Add row</span>
         </button>
       )}
       {(tab.kind === 'table' || (tab.kind === 'query' && tab.resultId)) && (
         <button onClick={() => copyViewSql(tab.id)} title="Copy the SELECT for what you see: filters and sort included" data-testid="copy-sql">
-          <Icon name="copy" />Copy SQL
+          <Icon name="copy" /><span className="gb-wide">Copy SQL</span>
         </button>
       )}
       <span className="range muted small" data-testid="range">{range}</span>

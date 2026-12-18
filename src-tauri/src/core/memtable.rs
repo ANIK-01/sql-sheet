@@ -116,10 +116,11 @@ impl MemTable {
         let key = (req.sort.clone(), req.desc, req.filter_key().to_lowercase());
         if self.cache_key.as_ref() != Some(&key) {
             let f = req.filter.trim().to_lowercase();
+            let on = req.searches(self.columns.iter().map(|c| c.as_str()));
             let filters: Vec<(usize, &ColumnFilter)> =
                 req.column_filters.iter().filter_map(|cf| self.columns.iter().position(|c| *c == cf.column).map(|i| (i, cf))).collect();
             let mut v: Vec<usize> = (0..self.rows.len())
-                .filter(|&i| f.is_empty() || self.rows[i].iter().any(|c| to_text(c).to_lowercase().contains(&f)))
+                .filter(|&i| f.is_empty() || self.rows[i].iter().zip(&on).any(|(c, &s)| s && to_text(c).to_lowercase().contains(&f)))
                 .filter(|&i| filters.iter().all(|(k, cf)| matches(&self.rows[i][*k], cf)))
                 .collect();
             if let Some(k) = key.0.as_ref().and_then(|s| self.columns.iter().position(|c| c == s)) {
@@ -173,5 +174,17 @@ mod tests {
         let null = ColumnFilter { column: "name".into(), op: FilterOp::IsNull, ..Default::default() };
         let p = m.page(&PageRequest { limit: 10, column_filters: vec![gt("1"), null], ..Default::default() });
         assert_eq!(p.rows, vec![vec![int(3), Value::Null]]);
+    }
+
+    #[test]
+    fn filter_only_in_searched_columns() {
+        let mut m = MemTable::new(vec!["id".into(), "name".into()], vec![vec![int(1), text("x2")], vec![int(2), text("y")]]);
+        let p = m.page(&PageRequest { limit: 10, filter: "2".into(), ..Default::default() });
+        assert_eq!(p.total, 2);
+        let p = m.page(&PageRequest { limit: 10, filter: "2".into(), column_search: "NAM".into(), ..Default::default() });
+        assert_eq!(p.rows, vec![vec![int(1), text("x2")]]);
+        // a column search that matches nothing searches every column
+        let p = m.page(&PageRequest { limit: 10, filter: "2".into(), column_search: "zzz".into(), ..Default::default() });
+        assert_eq!(p.total, 2);
     }
 }
