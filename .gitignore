@@ -10,3 +10,6 @@ src-tauri/gen/schemas/
 # OS
 .DS_Store
 Thumbs.db
+
+# temporary copies SQL Sheet makes beside a file when the temp drive is full
+.sql-sheet-temp/

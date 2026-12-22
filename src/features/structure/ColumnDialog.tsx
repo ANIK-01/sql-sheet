@@ -4,6 +4,7 @@ import type { Tab } from '../../state/store';
 import { Dialog } from '../../shared/Dialog';
 import { Icon } from '../../shared/Icon';
 import { editColumn, remember, setAuto, toggleDrop, type DraftColumn } from './draft';
+import { allowsUnsigned, isUnsigned, setUnsigned, withoutUnsigned } from './unsigned';
 
 /** The pencil on a column: name, type, NULL, auto, default and comment in one form, with its SQL. */
 export function ColumnDialog({ tab, column, driver, hasComments, canAuto, typesList, onClose }: {
@@ -20,6 +21,9 @@ export function ColumnDialog({ tab, column, driver, hasComments, canAuto, typesL
   const [error, setError] = useState('');
   const patch = (p: Partial<DraftColumn>) => setC((x) => ({ ...x, ...p }));
   const intType = /int|serial/i.test(c.typeName);
+  const mysql = driver === 'mysql';
+  const unsigned = isUnsigned(c.typeName);
+  const canUnsigned = allowsUnsigned(c.typeName);
 
   useEffect(() => {
     const spec = { name: c.name, typeName: c.typeName, nullable: c.nullable, defaultSql: c.defaultSql, comment: c.comment, auto: c.auto };
@@ -43,10 +47,23 @@ export function ColumnDialog({ tab, column, driver, hasComments, canAuto, typesL
         <span className="muted small">Name</span>
         <input value={c.name} onChange={(e) => patch({ name: e.target.value })} spellCheck={false} autoFocus data-testid="col-name" />
         <span className="muted small">Type</span>
-        <input className="mono" value={c.typeName} list={typesList} onChange={(e) => patch({ typeName: e.target.value })} spellCheck={false} data-testid="col-type" />
+        <input
+          className="mono"
+          value={mysql ? withoutUnsigned(c.typeName) : c.typeName}
+          list={typesList}
+          onChange={(e) => patch({ typeName: mysql ? setUnsigned(e.target.value, unsigned || isUnsigned(e.target.value)) : e.target.value })}
+          spellCheck={false}
+          data-testid="col-type"
+        />
         <span className="muted small">Options</span>
         <div className="col-opts">
           <label><input type="checkbox" checked={c.nullable} disabled={c.auto} onChange={(e) => patch({ nullable: e.target.checked })} />Can be NULL</label>
+          {mysql && (
+            <label title={canUnsigned ? 'No negative numbers; the top value doubles' : 'MySQL allows unsigned only on number types'} className={canUnsigned ? '' : 'off'}>
+              <input type="checkbox" checked={unsigned} disabled={!canUnsigned} onChange={(e) => patch({ typeName: setUnsigned(c.typeName, e.target.checked) })} data-testid="col-unsigned" />
+              Unsigned
+            </label>
+          )}
           {canAuto && (
             <label title={intType ? '' : 'Needs a whole-number type'} className={intType || c.auto ? '' : 'off'}>
               <input type="checkbox" checked={c.auto} disabled={!intType && !c.auto} onChange={(e) => patch({ auto: e.target.checked, ...(e.target.checked ? { defaultSql: null, nullable: false } : {}) })} />
