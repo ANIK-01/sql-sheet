@@ -54,11 +54,24 @@ async fn file_browse_query_export() {
     let tsv = export::copy_page(&app, &target, &PageRequest { limit: 1, ..Default::default() }).await.unwrap();
     assert!(tsv.starts_with("id\tname\tprice\tbio\n1\tO'Brien"));
 
-    let copies = std::fs::read_dir(&app.temp_root).unwrap().count();
-    assert_eq!(copies, 1);
+    assert_eq!(copies(&app, &path).len(), 1);
     connect::close_all(&app).await;
-    let left: Vec<_> = std::fs::read_dir(&app.temp_root).unwrap().map(|e| e.unwrap().file_name()).collect();
+    let left = copies(&app, &path);
     assert!(left.is_empty(), "temporary copy deleted on exit: {left:?}");
+}
+
+/// This process's temporary copies: in the temp folder, or beside the file when that drive is
+/// short of space (then the temp folder also holds a note naming that folder, not a copy).
+fn copies(app: &App, file: &str) -> Vec<String> {
+    let beside = std::path::Path::new(file).parent().unwrap().join(sql_sheet_lib::files::temp::BESIDE_DIR);
+    [app.temp_root.clone(), beside]
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
+        .filter_map(|f| f.ok())
+        .map(|f| f.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(&format!("{}-", std::process::id())) && n.contains(".sqlite"))
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
