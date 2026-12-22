@@ -136,7 +136,18 @@ fn cancel_stops_and_cleans_up() {
     let _ = std::fs::remove_dir_all(&tmp);
     let e = files::import(&path, FileKind::Sql, &tmp, &|_| {}, Arc::new(AtomicBool::new(true))).err().unwrap();
     assert_eq!(e.to_string(), "Canceled.");
-    assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0, "no copy left behind");
+    // The copy goes to the temp folder, or beside the file when that drive is short of space
+    // (then a note in the temp folder lists the other folder, which is not a copy).
+    let beside = path.parent().unwrap().join(files::temp::BESIDE_DIR);
+    let copies: Vec<String> = [tmp, beside]
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
+        .filter_map(|f| f.ok())
+        .map(|f| f.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(&format!("{}-", std::process::id())) && n.contains(".sqlite"))
+        .collect();
+    assert!(copies.is_empty(), "no copy left behind: {copies:?}");
 }
 
 /// cargo test --release --test files_import big_dump -- --ignored --nocapture
