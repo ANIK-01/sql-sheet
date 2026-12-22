@@ -17,10 +17,11 @@ const isAutoCol = (c: DraftColumn) => !!c.orig && isAuto(c.orig);
 import { ModeSwitch } from './ModeSwitch';
 import { SqlPreviewDialog } from './SqlPreviewDialog';
 import { ColumnSearch, nameMatches } from '../grid/ColumnSearch';
+import { allowsUnsigned, isUnsigned, setUnsigned, withoutUnsigned } from './unsigned';
 import { setView } from '../tabs/actions';
 
 const TYPES: Record<string, string[]> = {
-  mysql: ['int(11)', 'bigint(20)', 'tinyint(1)', 'decimal(10,2)', 'double', 'varchar(255)', 'text', 'longtext', 'date', 'datetime', 'timestamp', 'time', 'json', 'blob'],
+  mysql: ['int(11)', 'int(10) unsigned', 'bigint(20)', 'bigint(20) unsigned', 'tinyint(1)', 'decimal(10,2)', 'double', 'varchar(255)', 'text', 'longtext', 'date', 'datetime', 'timestamp', 'time', 'json', 'blob'],
   postgres: ['integer', 'bigint', 'smallint', 'numeric(10,2)', 'double precision', 'boolean', 'text', 'character varying(255)', 'date', 'timestamp without time zone', 'timestamp with time zone', 'jsonb', 'uuid', 'bytea'],
   sqlite: ['INTEGER', 'TEXT', 'REAL', 'NUMERIC', 'BLOB'],
 };
@@ -83,6 +84,47 @@ export function StructureView({ tab }: { tab: Tab }) {
   const [tableEdit, setTableEdit] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  // Moving a column by its grip uses mouse events, not the browser's drag and drop:
+  // on Windows the window's file drop catches drag and drop, so it never reaches the page.
+  const startMove = (e: React.PointerEvent<HTMLElement>, key: string, from: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const grip = e.currentTarget;
+    grip.setPointerCapture(e.pointerId);
+    const scroller = grip.closest('.st-main') as HTMLElement | null;
+    setDragKey(key);
+    let at: number | null = null;
+    const rowAt = (y: number, x: number) => {
+      const tr = document.elementFromPoint(x, y)?.closest('tr[data-row]') as HTMLElement | null;
+      return tr ? Number(tr.dataset.row) : null;
+    };
+    const move = (ev: PointerEvent) => {
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (ev.clientY < r.top + 28) scroller.scrollTop -= 12;
+        else if (ev.clientY > r.bottom - 20) scroller.scrollTop += 12;
+      }
+      const x = (grip.getBoundingClientRect().right + 40);
+      const i = rowAt(ev.clientY, x);
+      if (i !== null && i !== at) { at = i; setDropAt(i); }
+    };
+    const done = (ok: boolean) => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', esc, true);
+      if (ok && at !== null && at !== from) moveColumn(tab.id, key, at);
+      setDragKey(null);
+      setDropAt(null);
+    };
+    const up = () => done(true);
+    const cancel = () => done(false);
+    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); done(false); } };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', esc, true);
+  };
   const isView = useApp((s) => Object.values(s.sources[tab.sourceId]?.dbs ?? {}).flatMap((d) => d.tables ?? []).some((x) => x.kind === 'view' && x.table.name === tab.table?.name && (x.table.schema ?? null) === (tab.table?.schema ?? null)));
 
   const load = useCallback(async () => {
@@ -180,6 +222,42 @@ export function StructureView({ tab }: { tab: Tab }) {
     );
   };
 
+  // MySQL: the type box holds the type alone; unsigned is a tag beside it that turns on and off
+  const typeCell = (c: DraftColumn) => {
+    if (driver !== 'mysql') return cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' });
+    const changed = fieldChanged(c, 'typeName');
+    const on = isUnsigned(c.typeName);
+    const can = allowsUnsigned(c.typeName);
+    const off = !editable || c.dropped;
+    return (
+      <div className={`st-cell${changed ? ' changed' : ''}`}>
+        <input
+          className="st-in mono"
+          value={withoutUnsigned(c.typeName)}
+          list={`types-${driver}`}
+          placeholder="type"
+          spellCheck={false}
+          disabled={off}
+          onFocus={() => remember(tab.id)}
+          onChange={(e) => editColumn(tab.id, c.key, { typeName: setUnsigned(e.target.value, on || isUnsigned(e.target.value)) })}
+          data-testid={`st-typeName-${c.orig?.name ?? c.key}`}
+        />
+        {can && (on || !off) && (
+          <button
+            className={`st-unsigned${on ? ' on' : ''}`}
+            disabled={off}
+            title={on ? 'Unsigned: no negative numbers. Click to allow them.' : 'Make unsigned: no negative numbers, twice the top value'}
+            onClick={() => { remember(tab.id); editColumn(tab.id, c.key, { typeName: setUnsigned(c.typeName, !on) }); }}
+            data-testid={`st-unsigned-${c.orig?.name ?? c.key}`}
+          >
+            {on ? 'unsigned' : 'U'}
+          </button>
+        )}
+        {changed && <button className="st-undo" title={`Undo: was ${c.orig!.typeName}`} onClick={() => undoField(tab.id, c.key, 'typeName')}><Icon name="undo" /></button>}
+      </div>
+    );
+  };
+
   const opt = (k: 'name' | 'engine' | 'collation' | 'autoIncrement', label: string) =>
     draft && (
       <span className={draft.options[k] !== draft.baseOptions[k] ? 'chg' : ''}>
@@ -228,7 +306,7 @@ export function StructureView({ tab }: { tab: Tab }) {
           {editable && <button className="small-btn" onClick={() => setTableEdit(true)} data-testid="edit-table"><Icon name="pencil" />Table</button>}
         </div>
       )}
-      <div className={`st-body${dragging ? ' dragging' : ''}`} ref={bodyRef}>
+      <div className={`st-body${dragging ? ' dragging' : ''}${dragKey ? ' moving' : ''}`} ref={bodyRef}>
         <div className="st-main">
           {error && <div className="grid-error">{error}</div>}
           {draft && data && (
@@ -236,9 +314,9 @@ export function StructureView({ tab }: { tab: Tab }) {
               <thead>
                 <tr>
                   {canMove && <th className="st-grip" />}
-                  <th>Column</th><th>Type</th><th className="st-narrow">Null</th>
+                  <th className="st-c-name">Column</th><th className="st-c-type">Type</th><th className="st-narrow">Null</th>
                   {caps.auto && <th className="st-narrow" title={driver === 'postgres' ? 'Identity: fills itself with the next number' : 'Auto increment: fills itself with the next number'}>Auto</th>}
-                  <th title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
+                  <th className="st-c-def" title="As SQL: 'text', 0, CURRENT_TIMESTAMP. Empty for no default.">Default</th>
                   <th className="st-keys">Key</th>{data.hasComments && <th>Comment</th>}{editable && <th className="st-act2" />}
                 </tr>
               </thead>
@@ -246,18 +324,17 @@ export function StructureView({ tab }: { tab: Tab }) {
                 {draft.columns.map((c, i) => showCol(c) && (
                   <tr
                     key={c.key}
-                    className={`${c.dropped ? 'dropped' : !c.orig ? 'added' : ''}${dropAt === i && dragKey && dragKey !== c.key ? ' drop-here' : ''}`}
+                    data-row={i}
+                    className={`${c.dropped ? 'dropped' : !c.orig ? 'added' : ''}${dragKey === c.key ? ' lifting' : ''}${dropAt !== null && dropAt === i && dragKey && dragKey !== c.key ? (dropAt > draft.columns.findIndex((x) => x.key === dragKey) ? ' drop-below' : ' drop-here') : ''}`}
                     onContextMenu={(e) => rowMenu(e, c, i)}
-                    onDragOver={(e) => { if (dragKey) { e.preventDefault(); setDropAt(i); } }}
-                    onDrop={(e) => { e.preventDefault(); if (dragKey) moveColumn(tab.id, dragKey, i); setDragKey(null); setDropAt(null); }}
                   >
                     {canMove && (
-                      <td className="st-grip" draggable={!c.dropped} onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.key); }} onDragEnd={() => { setDragKey(null); setDropAt(null); }} title="Drag to move, or right-click for Move up / down" data-testid={`st-grip-${c.orig?.name ?? c.key}`}>
+                      <td className="st-grip" onPointerDown={c.dropped ? undefined : (e) => startMove(e, c.key, i)} title="Drag to move, or right-click for Move up / down" data-testid={`st-grip-${c.orig?.name ?? c.key}`}>
                         <Icon name="grip" />
                       </td>
                     )}
                     <td className={search && nameMatches(search, c.name) ? 'st-name-hit' : undefined}>{cellInput(c, 'name')}{movedKeys.has(c.key) && <span className="st-moved">moved</span>}</td>
-                    <td>{cellInput(c, 'typeName', { mono: true, list: `types-${driver}`, placeholder: 'type' })}</td>
+                    <td>{typeCell(c)}</td>
                     <td className="st-narrow">
                       <div className={`st-cell${fieldChanged(c, 'nullable') ? ' changed' : ''}`}>
                         <input type="checkbox" checked={c.nullable} disabled={!editable || c.dropped || c.auto} title="Can be NULL" onChange={(e) => { remember(tab.id); editColumn(tab.id, c.key, { nullable: e.target.checked }); }} data-testid={`st-nullable-${c.orig?.name ?? c.key}`} />

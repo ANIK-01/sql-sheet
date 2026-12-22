@@ -620,3 +620,17 @@ button.link.muted-link { color: var(--ink3); }
 .st-card.faded:hover { opacity: 0.8; }
 .st-card-b mark { background: color-mix(in srgb, #f5c542 45%, transparent); color: inherit; border-radius: 2px; padding: 0; }
 .st-name-hit .st-in { box-shadow: inset 2px 0 0 #e2b93b; }
+.st-unsigned { flex: none; border: 0; border-radius: 4px; padding: 0 5px; height: 17px; font-size: 10.5px; line-height: 17px; cursor: pointer; background: transparent; color: var(--ink3); opacity: 0; }
+.st-grid tr:hover .st-unsigned, .st-unsigned:focus-visible { opacity: 1; }
+.st-unsigned:hover { background: var(--hover); }
+.st-unsigned.on { opacity: 1; background: color-mix(in srgb, #7c5cd6 22%, transparent); color: var(--ink); }
+.st-unsigned:disabled { cursor: default; }
+.st-grid td.st-grip { touch-action: none; user-select: none; }
+.st-body.moving, .st-body.moving * { cursor: grabbing !important; user-select: none; }
+.st-grid tr.lifting td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.st-grid tr.drop-below td { box-shadow: inset 0 -2px 0 var(--accent); }
+.st-grid.st-compact th.st-c-name { width: 20%; }
+.st-grid.st-compact th.st-c-type { width: 25%; }
+.st-grid.st-compact th.st-c-def { width: 14%; }
+.st-grid.st-compact .st-cell { min-width: 0; }
+.st-grid.st-compact .st-moved { flex: none; }
