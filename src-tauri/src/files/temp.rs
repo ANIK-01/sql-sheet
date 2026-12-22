@@ -44,7 +44,20 @@ pub fn new_copy_path(file: &Path, kind: FileKind, size: u64, temp_root: &Path) -
 
 pub fn remove_copy(copy: &Path) {
     for ext in ["", "-wal", "-shm", "-journal"] {
-        let _ = std::fs::remove_file(format!("{}{ext}", copy.display()));
+        remove_soon(Path::new(&format!("{}{ext}", copy.display())));
+    }
+}
+
+/// Deletes a file, trying again for up to a second while it is still in use. On Windows a
+/// file that was just written is often held open for a moment (by virus scanning, say), so
+/// the first attempt can fail even though nothing of ours has it open.
+fn remove_soon(path: &Path) {
+    for _ in 0..20 {
+        match std::fs::remove_file(path) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        }
     }
 }
 
