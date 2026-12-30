@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { updates } from '../api';
-import { useApp } from '../state/store';
+import { set, useApp } from '../state/store';
+import { Icon } from '../shared/Icon';
 import { checkForUpdate } from '../features/updates/actions';
 import { ThemePicker } from '../features/settings/ThemePicker';
 
@@ -28,6 +29,9 @@ export function StatusBar() {
         </span>
       )}
       <span className="note">{note}</span>
+      <button className="ver keys-btn" title="Keyboard shortcuts (F1)" onClick={() => set({ keysHelp: true })} data-testid="keys-btn">
+        <Icon name="keyboard" size={14} />
+      </button>
       <button className="ver" title="Check for updates" onClick={() => checkForUpdate(true)} data-testid="check-updates">
         v{version}
       </button>

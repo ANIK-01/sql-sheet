@@ -148,6 +148,10 @@ interface AppState {
   gridStats: { tabId: string; cells: number; nums: number; sum: number } | null;
   /** Ctrl+P: go to any table. */
   quickOpen: boolean;
+  /** F1 or Ctrl+/: the list of keyboard shortcuts. */
+  keysHelp: boolean;
+  /** Tabs closed lately, newest last, for Ctrl+Shift+T. */
+  closedTabs: Pick<Tab, 'kind' | 'sourceId' | 'db' | 'table' | 'title' | 'sql'>[];
   confirm: ConfirmState | null;
   /** Server (source id) whose New database form is open. */
   newDb: string | null;
@@ -198,6 +202,8 @@ export const useApp = create<AppState>(() => ({
   menu: null,
   gridStats: null,
   quickOpen: false,
+  keysHelp: false,
+  closedTabs: [],
   confirm: null,
   newDb: null,
   newTable: null,

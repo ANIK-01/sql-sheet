@@ -214,11 +214,13 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
         return;
       }
       // moving: arrows, Tab, Home/End, Page Up/Down; with Shift the block grows
+      if (mod && (e.key === 'Tab' || e.code === 'Tab')) return; // Ctrl+Tab changes tabs
+      if (e.altKey) return; // Alt+arrows turn pages
       const ci = vis.indexOf(sel.c);
       const last = page.rows.length - 1;
       const pageRows = Math.max(1, Math.floor((wrap.current?.clientHeight ?? 300) / rowH) - 2);
       let r = sel.r, k = ci;
-      switch (e.key) {
+      switch (e.code === 'Tab' ? 'Tab' : e.key) {
         case 'ArrowUp': r = mod ? 0 : r - 1; break;
         case 'ArrowDown': r = mod ? last : r + 1; break;
         case 'ArrowLeft': k = mod ? 0 : k - 1; break;
@@ -234,7 +236,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
       r = Math.max(0, Math.min(last, r));
       k = Math.max(0, Math.min(vis.length - 1, k));
       const next = { r, c: vis[k] };
-      const grow = e.shiftKey && e.key !== 'Tab';
+      const grow = e.shiftKey && e.code !== 'Tab' && e.key !== 'Tab';
       setAnchor(grow ? (anchor ?? sel) : null);
       setSel(next);
       reveal(next.r, next.c);
