@@ -683,3 +683,9 @@ button.theme-pick:hover { background: var(--hover); }
 .ap-check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .ap-row .seg button { display: inline-flex; align-items: center; justify-content: center; line-height: 1; min-height: 0; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+/* a block of selected cells */
+.grid td.blk { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.grid td.blk.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.grid tbody td:not(.rn) { user-select: none; }
+.status .sel-stats { color: var(--ink); font-variant-numeric: tabular-nums; }
+.status .sel-stats b { font-weight: 600; }

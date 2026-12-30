@@ -73,6 +73,9 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const wrap = useRef<HTMLDivElement>(null);
   const page = state?.page ?? null;
   const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
+  // a block of cells: from the anchor to `sel` (Shift+arrows, Shift+click or dragging)
+  const [anchor, setAnchor] = useState<{ r: number; c: number } | null>(null);
+  const dragging = useRef(false);
   const [editing, setEditing] = useState<{ r: number; c: number } | null>(null);
   // Esc (or a commit by key) is final: the blur that follows must not keep the text again
   const settled = useRef(false);
@@ -95,6 +98,55 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const colSearch = (tab.view.columnSearch ?? '').trim();
   const vis = useMemo(() => (page ? shownColumns(page.columns, colSearch) : []), [page, colSearch]);
   const shown = useMemo(() => new Set(vis), [vis]);
+  const block = useMemo(() => {
+    if (!sel) return null;
+    const a = anchor ?? sel;
+    const ca = vis.indexOf(a.c), cb = vis.indexOf(sel.c);
+    if (ca < 0 || cb < 0) return { r0: sel.r, r1: sel.r, cols: [sel.c] };
+    return { r0: Math.min(a.r, sel.r), r1: Math.max(a.r, sel.r), cols: vis.slice(Math.min(ca, cb), Math.max(ca, cb) + 1) };
+  }, [sel, anchor, vis]);
+  const inBlock = (r: number, c: number) => !!block && r >= block.r0 && r <= block.r1 && block.cols.includes(c);
+  const many = !!block && (block.r1 > block.r0 || block.cols.length > 1);
+  const valueAt = (r: number, c: number) => {
+    const k = cellKey(r, c);
+    return edits && k in edits ? edits[k] : (page?.rows[r]?.[c] ?? null);
+  };
+  // the status bar shows how many cells are selected, and the sum of the numbers among them
+  useEffect(() => {
+    if (!block || !page || !many) {
+      if (useApp.getState().gridStats?.tabId === tab.id) set({ gridStats: null });
+      return;
+    }
+    let cells = 0, nums = 0, sum = 0;
+    for (let r = block.r0; r <= block.r1; r++)
+      for (const c of block.cols) {
+        cells++;
+        const v = valueAt(r, c);
+        const n = typeof v === 'number' ? v : typeof v === 'string' && numeric[c] && v.trim() !== '' ? Number(v) : NaN;
+        if (Number.isFinite(n)) { nums++; sum += n; }
+      }
+    set({ gridStats: { tabId: tab.id, cells, nums, sum } });
+  }, [block, page, edits]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (useApp.getState().gridStats?.tabId === tab.id) set({ gridStats: null }); }, [tab.id]);
+  useEffect(() => {
+    const up = () => { dragging.current = false; };
+    window.addEventListener('mouseup', up);
+    return () => window.removeEventListener('mouseup', up);
+  }, []);
+  /** Brings a cell into view after moving to it with the keyboard. */
+  const reveal = (r: number, c: number) => {
+    v.scrollToIndex(r, { align: 'auto' });
+    requestAnimationFrame(() => document.querySelector(`[data-testid="cell-${r}-${c}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  };
+  /** The selected block as text for Excel: tabs between cells, a line per row. */
+  const blockText = (withHeader: boolean) => {
+    if (!block || !page) return '';
+    const cell = (s: string) => (/[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+    const lines: string[] = [];
+    if (withHeader) lines.push(block.cols.map((c) => cell(page.columns[c])).join('\t'));
+    for (let r = block.r0; r <= block.r1; r++) lines.push(block.cols.map((c) => cell(valueAt(r, c) === null ? '' : cellText(valueAt(r, c)))).join('\t'));
+    return lines.join('\n');
+  };
   // rows of tables, views and results can be ticked for export; table rows also for deleting
   const canPick = canTick(tab);
   const canDelete = canAddRow(tab);
@@ -113,6 +165,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
 
   useEffect(() => {
     setSel(null);
+    setAnchor(null);
     setEditing(null);
     setHiRow(null);
     setHiCol((c) => (c && page?.columns.includes(c) ? c : null)); // new page: keep the column
@@ -125,25 +178,69 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     const onKey = (e: KeyboardEvent) => {
       if (!page || document.querySelector('.overlay')) return;
       if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if ((document.activeElement as HTMLElement | null)?.isContentEditable) return;
       if (e.key === 'Escape' && (hiRow !== null || hiCol !== null || sel)) {
         setHiRow(null);
         setHiCol(null);
         setSel(null);
+        setAnchor(null);
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'a' && page.rows.length && vis.length) {
+        e.preventDefault();
+        setAnchor({ r: 0, c: vis[0] });
+        setSel({ r: page.rows.length - 1, c: vis[vis.length - 1] });
         return;
       }
       if (!sel) return;
-      if ((e.key === 'Enter' || e.key === 'F2') && canEdit(sel.c)) {
+      if ((e.key === 'Enter' || e.key === 'F2') && !mod && canEdit(sel.c)) {
         e.preventDefault();
+        setAnchor(null);
         setEditing(sel); // edit in place; the popup is on the right-click menu
         return;
       }
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'c') return;
-      if (window.getSelection()?.toString()) return;
-      navigator.clipboard.writeText(cellText(page.rows[sel.r]?.[sel.c] ?? null)).then(() => toast('Cell copied'));
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && block && canEditTable) {
+        e.preventDefault();
+        for (let r = block.r0; r <= block.r1; r++) for (const c of block.cols) if (canEdit(c) && valueAt(r, c) !== null) setCell(tab.id, page, r, c, null);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'c') {
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        const text = many || e.shiftKey ? blockText(e.shiftKey) : cellText(valueAt(sel.r, sel.c));
+        navigator.clipboard.writeText(text).then(() => toast(many ? `${block!.cols.length * (block!.r1 - block!.r0 + 1)} cells copied` : 'Cell copied'));
+        return;
+      }
+      // moving: arrows, Tab, Home/End, Page Up/Down; with Shift the block grows
+      const ci = vis.indexOf(sel.c);
+      const last = page.rows.length - 1;
+      const pageRows = Math.max(1, Math.floor((wrap.current?.clientHeight ?? 300) / rowH) - 2);
+      let r = sel.r, k = ci;
+      switch (e.key) {
+        case 'ArrowUp': r = mod ? 0 : r - 1; break;
+        case 'ArrowDown': r = mod ? last : r + 1; break;
+        case 'ArrowLeft': k = mod ? 0 : k - 1; break;
+        case 'ArrowRight': k = mod ? vis.length - 1 : k + 1; break;
+        case 'Tab': k = e.shiftKey ? k - 1 : k + 1; break;
+        case 'Home': if (mod) r = 0; k = 0; break;
+        case 'End': if (mod) r = last; k = vis.length - 1; break;
+        case 'PageUp': r -= pageRows; break;
+        case 'PageDown': r += pageRows; break;
+        default: return;
+      }
+      e.preventDefault();
+      r = Math.max(0, Math.min(last, r));
+      k = Math.max(0, Math.min(vis.length - 1, k));
+      const next = { r, c: vis[k] };
+      const grow = e.shiftKey && e.key !== 'Tab';
+      setAnchor(grow ? (anchor ?? sel) : null);
+      setSel(next);
+      reveal(next.r, next.c);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, page, hiRow, hiCol, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sel, anchor, block, page, hiRow, hiCol, tab, vis, edits, rowH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Keeps what was typed in the cell being edited; `move` goes on to the next editable cell. */
   const commit = (value: string | null, move?: 1 | -1) => {
@@ -161,10 +258,22 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const cellMenu = (e: React.MouseEvent, r: number, c: number) => {
     if (!page || tab.kind === 'db') return;
     e.preventDefault();
-    setSel({ r, c });
+    if (!(many && inBlock(r, c))) {
+      setAnchor(null);
+      setSel({ r, c });
+    }
     const v = page.rows[r][c];
     const changed = !!edits && cellKey(r, c) in edits;
     const items: MenuItem[] = [];
+    if (many && inBlock(r, c) && block) {
+      const n = block.cols.length * (block.r1 - block.r0 + 1);
+      items.push(
+        { label: `Copy ${n} cells`, icon: 'copy', onClick: () => navigator.clipboard.writeText(blockText(false)).then(() => toast(`${n} cells copied`)) },
+        { label: 'Copy with column names', icon: 'copy', onClick: () => navigator.clipboard.writeText(blockText(true)).then(() => toast(`${n} cells copied`)) },
+      );
+      if (canEditTable) items.push({ label: 'Set all to NULL', icon: 'circleOff', divider: true, onClick: () => { for (let rr = block.r0; rr <= block.r1; rr++) for (const cc of block.cols) if (canEdit(cc) && valueAt(rr, cc) !== null) setCell(tab.id, page, rr, cc, null); } });
+      return openMenu(e, items);
+    }
     if (canEdit(c)) items.push({ label: 'Edit here', icon: 'pencil', onClick: () => setEditing({ r, c }) });
     items.push(
       { label: 'Open in popup', icon: 'maximize', onClick: () => showCell(tab, page, r, c) },
@@ -312,6 +421,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                   const cls = [
                     isNull ? 'nul' : kinds[c] === 'bool' && yesNo(text) !== null ? 'bool' : numeric[c] ? 'num' : kinds[c] === 'when' ? 'when' : '',
                     sel?.r === r && sel?.c === c ? 'sel' : '',
+                    many && inBlock(r, c) ? 'blk' : '',
                     isOverview && c === 0 ? 'link' : '',
                     inRow ? 'xr' : '',
                     hiCol === page.columns[c] ? 'xc' : '',
@@ -344,8 +454,23 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                       key={c}
                       className={cls || undefined}
                       title={changed ? `Was: ${original(page, r, c) ?? 'NULL'}` : undefined}
-                      onClick={() => {
+                      onMouseDown={(e) => {
+                        if (e.button !== 0) return;
+                        if (e.shiftKey && sel) {
+                          e.preventDefault(); // no text selection
+                          setAnchor((a) => a ?? sel);
+                        } else {
+                          setAnchor(null);
+                          dragging.current = true;
+                        }
                         setSel({ r, c });
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!dragging.current || !(e.buttons & 1) || !sel) return;
+                        setAnchor((a) => a ?? sel);
+                        setSel({ r, c });
+                      }}
+                      onClick={() => {
                         if (isOverview && c === 0 && state?.refs?.[r]) openTable(tab.sourceId, state.refs[r], String(val));
                       }}
                       onDoubleClick={() => canEdit(c) && setEditing({ r, c })}

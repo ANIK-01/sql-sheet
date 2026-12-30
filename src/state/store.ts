@@ -142,6 +142,8 @@ interface AppState {
   /** The tab whose Add row form is open. */
   addRow: string | null;
   menu: { x: number; y: number; items: MenuItem[] } | null;
+  /** The block of cells selected in the active grid, for the status bar. */
+  gridStats: { tabId: string; cells: number; nums: number; sum: number } | null;
   confirm: ConfirmState | null;
   /** Server (source id) whose New database form is open. */
   newDb: string | null;
@@ -190,6 +192,7 @@ export const useApp = create<AppState>(() => ({
   colFilter: null,
   addRow: null,
   menu: null,
+  gridStats: null,
   confirm: null,
   newDb: null,
   newTable: null,
