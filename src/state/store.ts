@@ -146,6 +146,8 @@ interface AppState {
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** The block of cells selected in the active grid, for the status bar. */
   gridStats: { tabId: string; cells: number; nums: number; sum: number } | null;
+  /** Ctrl+P: go to any table. */
+  quickOpen: boolean;
   confirm: ConfirmState | null;
   /** Server (source id) whose New database form is open. */
   newDb: string | null;
@@ -195,6 +197,7 @@ export const useApp = create<AppState>(() => ({
   addRow: null,
   menu: null,
   gridStats: null,
+  quickOpen: false,
   confirm: null,
   newDb: null,
   newTable: null,

@@ -3,7 +3,7 @@ import { activeTab, get, set, toast } from '../state/store';
 import { pickFiles } from '../features/files/actions';
 import { closeTab, closeTabs, openQueryTab, refreshTab } from '../features/tabs/actions';
 
-/** F5 refresh · Ctrl+N connection · Ctrl+O open · Ctrl+T query · Ctrl+W close tab · Ctrl+Shift+W close all · Ctrl+F filter rows · Ctrl+K sidebar search */
+/** Ctrl+P go to table · F5 refresh · Ctrl+N connection · Ctrl+O open · Ctrl+T query · Ctrl+W close tab · Ctrl+Shift+W close all · Ctrl+F filter rows · Ctrl+K sidebar search */
 export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -27,6 +27,7 @@ export function useShortcuts() {
         w: () => { const t = activeTab(); if (t) closeTab(t.id); },
         f: () => document.getElementById('row-filter')?.focus(),
         k: () => document.getElementById('sidebar-search')?.focus(),
+        p: () => set({ quickOpen: true }),
       };
       if (act[k]) {
         e.preventDefault();
