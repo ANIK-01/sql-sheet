@@ -45,6 +45,8 @@ export interface ConnectConfig {
   showSystem: boolean;
   tls: TlsConfig;
   ssh: SshConfig;
+  /** Colour marking this connection's tabs and sidebar entry ('' for none). */
+  color?: string;
 }
 
 export interface SavedConnection extends ConnectConfig {

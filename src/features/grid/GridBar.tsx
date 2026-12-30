@@ -9,6 +9,7 @@ import { canAddRow } from '../edit/actions';
 import { shownColumns } from './columns';
 import { ColumnSearch, clearOnEsc } from './ColumnSearch';
 import { ModeSwitch } from '../structure/ModeSwitch';
+import { connVar, useSourceColor } from '../../shared/connColor';
 import { set } from '../../state/store';
 
 const SIZES = [50, 100, 250, 500, 1000];
@@ -31,6 +32,7 @@ export function GridBar({ tab }: { tab: Tab }) {
   const last = Math.max(0, Math.floor((total - 1) / limit) * limit);
   const go = (o: number) => setView(tab.id, { offset: Math.min(last, Math.max(0, o)) });
   const live = src?.info.kind === 'server';
+  const connHex = useSourceColor(tab.sourceId);
   const columns = state?.page?.columns ?? [];
   const shownCount = shownColumns(columns, tab.view.columnSearch).length;
   const filtering = tab.view.filter || tab.view.columnFilters.length;
@@ -40,7 +42,7 @@ export function GridBar({ tab }: { tab: Tab }) {
     <div className="gridbar">
       <ModeSwitch tab={tab} />
       {src && (
-        <span className={`badge ${live ? 'live' : 'file'}`} title={[live ? `Live · ${src.info.version}` : src.info.version, src.info.note].filter(Boolean).join('\n')}>
+        <span className={`badge ${live ? 'live' : 'file'}${connHex ? ' conn' : ''}`} style={connVar(connHex)} title={[live ? `Live · ${src.info.version}` : src.info.version, src.info.note].filter(Boolean).join('\n')}>
           {live ? <>Live<span className="gb-wide"> · {src.info.version}</span></> : src.info.version}{src.info.viaSsh ? ' · SSH' : ''}
         </span>
       )}

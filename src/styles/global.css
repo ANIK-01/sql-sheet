@@ -634,3 +634,14 @@ button.link.muted-link { color: var(--ink3); }
 .st-grid.st-compact th.st-c-def { width: 14%; }
 .st-grid.st-compact .st-cell { min-width: 0; }
 .st-grid.st-compact .st-moved { flex: none; }
+/* Connection colours */
+.conn-color-field { grid-column: 1 / -1; }
+.conn-swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+button.conn-swatch, button.conn-swatch:hover, button.conn-swatch:focus { background: var(--sw); }
+.conn-swatch { width: 20px; height: 20px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--sw); box-shadow: 0 0 0 1px var(--line2) inset; cursor: pointer; }
+button.conn-swatch.none, button.conn-swatch.none:hover { background-color: var(--panel); background-image: linear-gradient(135deg, transparent 45%, var(--ink3) 45%, var(--ink3) 55%, transparent 55%); }
+button.conn-swatch.on { border-color: var(--panel); box-shadow: 0 0 0 2px var(--ink); }
+.conn-mark { width: 3px; height: 14px; border-radius: 2px; flex: none; margin-right: -2px; }
+.tab.has-conn { box-shadow: inset 0 2px 0 var(--conn); }
+.badge.conn { background: color-mix(in srgb, var(--conn) 16%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--conn); }
+.tab.on.has-conn { box-shadow: inset 0 2px 0 var(--conn), inset 0 -2px 0 var(--accent); }

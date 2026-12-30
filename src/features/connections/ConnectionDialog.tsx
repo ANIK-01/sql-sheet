@@ -7,6 +7,7 @@ import { Icon } from '../../shared/Icon';
 import { pickFiles } from '../files/actions';
 import { closeSource, connectSaved, refreshSaved } from '../explorer/actions';
 import { PRESETS, TLS_MODES } from './presets';
+import { CONN_COLORS } from '../../shared/connColor';
 
 function blank(d: DriverInfo | undefined): ConnectConfig {
   return {
@@ -22,6 +23,7 @@ function blank(d: DriverInfo | undefined): ConnectConfig {
     showSystem: false,
     tls: { mode: 'prefer', caFile: '' },
     ssh: { enabled: false, host: '', port: 22, user: '', auth: 'password', password: '', keyFile: '', passphrase: '' },
+    color: '',
   };
 }
 
@@ -130,6 +132,25 @@ export function ConnectionDialog() {
 
       <div className="fields">
         <label>Name<input value={cfg.name} placeholder={cfg.driver === 'mysql' ? 'Laragon MySQL' : 'Production Postgres'} onChange={(e) => up({ name: e.target.value })} /></label>
+        <div className="field conn-color-field">
+          <span>Colour</span>
+          <div className="conn-swatches" role="radiogroup" aria-label="Connection colour">
+            {CONN_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={(cfg.color ?? '') === c.id}
+                className={`conn-swatch${(cfg.color ?? '') === c.id ? ' on' : ''}${c.id ? '' : ' none'}`}
+                style={c.id ? ({ '--sw': c.hex } as React.CSSProperties) : undefined}
+                title={c.hint}
+                onClick={() => up({ color: c.id })}
+                data-testid={`conn-color-${c.id || 'none'}`}
+              />
+            ))}
+            <span className="muted small">{CONN_COLORS.find((c) => c.id === (cfg.color ?? ''))?.hint}</span>
+          </div>
+        </div>
         <label title={cfg.ssh.enabled ? 'As seen from the SSH server: usually 127.0.0.1' : ''}>
           Host{cfg.ssh.enabled ? ' (from SSH server)' : ''}
           <input value={cfg.host} onChange={(e) => up({ host: e.target.value })} />
