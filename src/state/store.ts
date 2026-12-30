@@ -49,6 +49,8 @@ export interface Tab {
   ms?: number;
   view: View;
   widths?: Record<string, number>;
+  /** Columns hidden from view (right-click a header). Exports still include them. */
+  hidden?: string[];
   /** Table tabs: rows (data) or columns and keys (structure). */
   mode?: 'data' | 'structure';
 }

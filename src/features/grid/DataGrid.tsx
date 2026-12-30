@@ -4,7 +4,7 @@ import type { Page } from '../../api';
 import { patchTab, set, toast, type PageState, type Tab } from '../../state/store';
 import { cellText } from '../../shared/format';
 import { openTable, setView } from '../tabs/actions';
-import { autoWidths, numericColumns, shownColumns } from './columns';
+import { autoWidths, fitWidth, numericColumns, shownColumns } from './columns';
 import { Icon } from '../../shared/Icon';
 import { openFilterBox } from './filters';
 import { canAddRow } from '../edit/actions';
@@ -96,7 +96,8 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
   // the column search shows only the columns whose name matches; indexes stay those of the page
   const colSearch = (tab.view.columnSearch ?? '').trim();
-  const vis = useMemo(() => (page ? shownColumns(page.columns, colSearch) : []), [page, colSearch]);
+  const hidden = tab.hidden;
+  const vis = useMemo(() => (page ? shownColumns(page.columns, colSearch).filter((i) => !hidden?.includes(page.columns[i])) : []), [page, colSearch, hidden]);
   const shown = useMemo(() => new Set(vis), [vis]);
   const block = useMemo(() => {
     if (!sel) return null;
@@ -291,6 +292,34 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
     else setView(tab.id, { sort: null, desc: false });
   };
 
+  const fit = (i: number) => page && patchTab(tab.id, { widths: { ...tab.widths, [page.columns[i]]: fitWidth(page, i) } });
+  const hide = (cols: string[]) => patchTab(tab.id, { hidden: [...new Set([...(tab.hidden ?? []), ...cols])] });
+  const headerMenu = (e: React.MouseEvent, i: number) => {
+    if (!page) return;
+    e.preventDefault();
+    const c = page.columns[i];
+    const sorted = tab.view.sort === c;
+    const items: MenuItem[] = [
+      { label: 'Sort A → Z', icon: 'sortAsc', onClick: () => setView(tab.id, { sort: c, desc: false }) },
+      { label: 'Sort Z → A', icon: 'sortDesc', onClick: () => setView(tab.id, { sort: c, desc: true }) },
+    ];
+    if (sorted) items.push({ label: 'Clear sort', icon: 'x', onClick: () => setView(tab.id, { sort: null, desc: false }) });
+    if (!isOverview) items.push({ label: 'Filter this column…', icon: 'filter', divider: true, onClick: () => { const th = document.querySelector(`th[data-col="${CSS.escape(c)}"]`) as HTMLElement | null; if (th) openFilterBox(tab.id, c, th); } });
+    if (vis.length > 1) {
+      items.push(
+        { label: 'Hide column', icon: 'eyeOff', divider: true, onClick: () => hide([c]) },
+        { label: 'Show only this column', icon: 'eye', onClick: () => hide(page.columns.filter((x) => x !== c)) },
+      );
+    }
+    if (tab.hidden?.length) items.push({ label: `Show all columns (${tab.hidden.length} hidden)`, icon: 'eye', divider: vis.length <= 1, onClick: () => patchTab(tab.id, { hidden: [] }) });
+    items.push(
+      { label: 'Fit width', icon: 'arrowsH', divider: true, onClick: () => fit(i) },
+      { label: 'Copy column name', icon: 'copy', onClick: () => navigator.clipboard.writeText(c).then(() => toast('Column name copied')) },
+      { label: 'Copy all values', icon: 'copy', onClick: () => navigator.clipboard.writeText(page.rows.map((_, r) => { const v = valueAt(r, i); return v === null ? '' : cellText(v); }).join('\n')).then(() => toast(`${page.rows.length} values copied`)) },
+    );
+    openMenu(e, items);
+  };
+
   const startResize = (e: React.MouseEvent, col: string, start: number) => {
     e.preventDefault();
     e.stopPropagation();
@@ -350,7 +379,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
               const sorted = tab.view.sort === c;
               const filtered = tab.view.columnFilters.some((f) => f.column === c);
               return (
-                <th key={i} title={`Highlight column ${c}`} onClick={() => setHiCol((x) => (x === c ? null : c))} data-col={c} className={hiCol === c ? 'xc' : undefined}>
+                <th key={i} title={`Highlight column ${c}. Right-click for more`} onClick={() => setHiCol((x) => (x === c ? null : c))} onContextMenu={(e) => headerMenu(e, i)} data-col={c} className={hiCol === c ? 'xc' : undefined}>
                   <span className="hd">{marked(c, colSearch)}</span>
                   {page.types[i] && <span className="ty">{page.types[i]}</span>}
                   <button
@@ -377,7 +406,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                       <Icon name="filter" size={13} />
                     </button>
                   )}
-                  <span className="grip" onMouseDown={(e) => startResize(e, c, widths[i])} onClick={(e) => e.stopPropagation()} />
+                  <span className="grip" title="Drag to resize. Double-click to fit" onMouseDown={(e) => startResize(e, c, widths[i])} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); fit(i); }} />
                 </th>
               );
             })}
