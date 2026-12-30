@@ -53,7 +53,7 @@ export function Toolbar() {
     // the bar is also the window's title bar: drag its empty parts to move the window, double-click to maximise
     <header className={`toolbar${isMac ? ' mac' : ''}`} data-tauri-drag-region>
       <span className="brand" title="SQL Sheet" data-tauri-drag-region>
-        <span className="brand-mark"><Icon name="db" size={13} /></span>
+        <span className="brand-mark"><img src="/logo.svg" alt="" width={22} height={22} draggable={false} /></span>
         <span className="tb-label">SQL Sheet</span>
       </span>
       <button className="primary tb-new" onClick={newMenu} title="New connection, query, table or database" data-testid="new-menu">

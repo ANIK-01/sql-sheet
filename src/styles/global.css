@@ -784,3 +784,6 @@ button.st-btn:hover { background: var(--hover); color: var(--ink); }
 .node:hover .rowbtn, .node:focus-visible .rowbtn, .node:has(:focus-visible) .rowbtn, .node:hover .star, .node:focus-visible .star, .node:has(:focus-visible) .star, .node .star.on { display: inline-flex; }
 .node .lbl { min-width: 0; flex: 0 1 auto; }
 .node .cnt { flex: none; padding-left: 6px; }
+/* the app icon in the top bar, with a thin ring in the accent colour */
+.brand-mark { width: auto; height: auto; background: none; padding: 2px; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--accent); pointer-events: none; }
+.brand-mark img { display: block; width: 22px; height: 22px; }
