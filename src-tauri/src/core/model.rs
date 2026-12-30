@@ -67,12 +67,29 @@ pub enum FilterOp {
     NotEmpty,
     IsNull,
     NotNull,
+    /// One of a list of values (SQL IN); the values are one per line in `value`.
+    In,
+    /// None of a list of values (SQL NOT IN); NULL counts as none of them.
+    NotIn,
 }
 
 impl FilterOp {
     /// Ops that need no value typed in.
     pub fn no_value(self) -> bool {
         matches!(self, FilterOp::Empty | FilterOp::NotEmpty | FilterOp::IsNull | FilterOp::NotNull)
+    }
+}
+
+impl ColumnFilter {
+    /// The values of IN and NOT IN: one per line, blanks skipped, each once.
+    pub fn list(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        for v in self.value.split('\n').map(|v| v.trim_end_matches('\r')) {
+            if !v.trim().is_empty() && !out.contains(&v) {
+                out.push(v);
+            }
+        }
+        out
     }
 }
 

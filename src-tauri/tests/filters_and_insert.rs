@@ -82,6 +82,11 @@ async fn check(d: &dyn Driver, t: TableRef, ddl: &str) {
     assert_eq!(count(d, &t, vec![f("status", StartsWith, "CANC", "")]).await, 2);
     assert_eq!(count(d, &t, vec![f("status", Equals, "cancelled", ""), f("total", NotNull, "", "")]).await, 1);
     assert_eq!(count(d, &t, vec![f("note", Empty, "", "")]).await, 0);
+    // IN and NOT IN: one value per line; NOT IN keeps NULLs, like Not equal
+    assert_eq!(count(d, &t, vec![f("status", In, "cancelled\nit's \\ ok\nnope", "")]).await, 3);
+    assert_eq!(count(d, &t, vec![f("status", NotIn, "cancelled", "")]).await, 1);
+    assert_eq!(count(d, &t, vec![f("total", NotIn, "9000", "")]).await, 2);
+    assert_eq!(count(d, &t, vec![f("total", In, "9000\n99999", "")]).await, 1);
 
     // a row of nothing but defaults
     let sql = query::insert(d.dialect(), &t, &cols, &[("status".to_string(), some("x"))], Render::Run);

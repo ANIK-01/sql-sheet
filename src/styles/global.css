@@ -722,3 +722,78 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .keys kbd { margin: 0 1px; }
 .keys-or { margin: 0 3px; }
 .status .keys-btn { display: inline-flex; align-items: center; color: var(--ink3); }
+/* top bar: New and Open, Go to table, Export */
+.toolbar { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.toolbar .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; color: var(--ink); margin-right: 6px; white-space: nowrap; flex: none; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.toolbar button { flex: none; }
+.toolbar button.ghost { border-color: transparent; background: transparent; }
+.toolbar button.ghost:hover { background: var(--hover); }
+.toolbar .tb-new { gap: 5px; padding-right: 7px; }
+.tb-sep { width: 1px; height: 20px; background: var(--line); flex: none; margin: 0 2px; }
+.toolbar button.goto { flex: 0 1 340px; min-width: 120px; justify-content: flex-start; gap: 7px; color: var(--ink3); background: var(--bg); border-color: var(--line2); font-weight: 400; }
+.toolbar button.goto:hover { border-color: var(--accent); color: var(--ink2); }
+.goto-text { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar button.goto kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 5px; color: var(--ink3); background: var(--panel); }
+@media (max-width: 860px) {
+  .toolbar .tb-label { display: none; }
+  .toolbar button.goto kbd { display: none; }
+}
+/* menus: group titles and shortcuts */
+.menu-head { padding: 6px 10px 2px; font-size: 11px; color: var(--ink3); }
+.menu .menu-keys { margin-left: auto; padding-left: 18px; font-size: 11px; color: var(--ink3); }
+/* status bar: where you are · what you see · the selection · tools */
+.status { gap: 10px; }
+.st-where { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.st-where b { font-weight: 600; color: var(--ink); }
+.st-where .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); flex: none; }
+.st-where .dot.on { background: var(--ok); }
+.st-where .dot.file { background: var(--accent); }
+.st-dim { color: var(--ink3); overflow: hidden; text-overflow: ellipsis; }
+.st-sep { width: 1px; height: 14px; background: var(--line2); flex: none; }
+.st-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+button.st-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; height: 22px; padding: 0 7px; font-size: 11.5px; color: var(--ink3); border-radius: 5px; cursor: pointer; }
+button.st-btn:hover { background: var(--hover); color: var(--ink); }
+/* the top bar is also the window's title bar */
+.toolbar { padding-right: 0; user-select: none; -webkit-user-select: none; min-height: 46px; }
+.toolbar.mac { padding-left: 78px; }
+.toolbar > .spacer { align-self: stretch; }
+.win-ctl { display: flex; align-self: stretch; margin: -8px 0 -8px 8px; flex: none; }
+.win-ctl button { width: 46px; height: auto; border: 0; border-radius: 0; background: transparent; color: var(--ink2); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.win-ctl button:hover { background: var(--hover); color: var(--ink); }
+.win-ctl button.close:hover { background: #e81123; color: #fff; }
+.win-ctl svg { fill: none; stroke: currentColor; stroke-width: 1; shape-rendering: crispEdges; }
+.toolbar button.goto + .spacer { min-width: 24px; }
+/* favourites and server colours in the sidebar */
+.node .star { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--ink3); font-size: 13px; line-height: 1; justify-content: center; opacity: 0; margin-left: 2px; }
+.node .cnt + .star, .node .lbl + .star { margin-left: auto; }
+.node .cnt + .star { margin-left: 2px; }
+.node:hover .star, .node .star:focus-visible { opacity: 1; }
+.node .star.on { opacity: 1; color: #f2a30f; }
+.node .star:hover { color: #f2a30f; background: none; }
+.node.srv { background: color-mix(in srgb, var(--conn) 9%, transparent); }
+.node.srv:hover { background: color-mix(in srgb, var(--conn) 15%, transparent); }
+.node.srv .lbl { color: var(--ink); font-weight: 600; }
+.tag.conn-tag { background: color-mix(in srgb, var(--conn) 22%, transparent); color: var(--ink); }
+.fav-owner { display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; font-size: 11px; color: var(--ink3); }
+.fav-owner .conn-mark { height: 10px; }
+.fav-off { margin-left: auto; font-size: 10.5px; color: var(--ink3); font-style: italic; }
+.favs { padding-bottom: 2px; }
+/* row buttons take no room until the row is hovered, so names get the full width */
+.node .rowbtn, .node .star { display: none; opacity: 1; }
+.node:hover .rowbtn, .node:focus-visible .rowbtn, .node:has(:focus-visible) .rowbtn, .node:hover .star, .node:focus-visible .star, .node:has(:focus-visible) .star, .node .star.on { display: inline-flex; }
+.node .lbl { min-width: 0; flex: 0 1 auto; }
+.node .cnt { flex: none; padding-left: 6px; }
+/* the app icon in the top bar, with a thin ring in the accent colour */
+.brand-mark { width: auto; height: auto; background: none; padding: 2px; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--accent); pointer-events: none; }
+.brand-mark img { display: block; width: 22px; height: 22px; }
+/* IN / NOT IN values as chips */
+.colfilter .cf-list { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 32px; max-height: 120px; overflow: auto; padding: 3px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--panel); cursor: text; }
+.colfilter .cf-list:focus-within { border-color: var(--accent); }
+.colfilter .cf-list input { flex: 1; min-width: 90px; width: auto; height: 24px; border: 0; background: transparent; box-shadow: none; padding: 0 4px; outline: none; }
+.cf-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 7px; border-radius: 5px; background: var(--accent-bg); color: var(--accent-ink); font-family: var(--mono); font-size: 11.5px; max-width: 100%; }
+.cf-chip button { width: 18px; height: 18px; padding: 0; border: 0; background: none; color: inherit; opacity: .7; justify-content: center; font-size: 13px; line-height: 1; }
+.cf-chip button:hover { opacity: 1; background: none; }
+.colfilter .cf-hint { font-size: 11px; color: var(--ink3); margin-top: -2px; }
+/* the list of a select box follows the theme (Windows draws it itself) */
+option, optgroup { background-color: var(--panel); color: var(--ink); }

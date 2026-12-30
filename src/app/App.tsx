@@ -2,6 +2,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { fail, set, useApp } from '../state/store';
+import { loadFavs } from '../features/explorer/favourites';
 import { Toasts } from '../shared/Toasts';
 import { ConnectionDialog } from '../features/connections/ConnectionDialog';
 import { Sidebar } from '../features/explorer/Sidebar';
@@ -46,6 +47,7 @@ export function App() {
 
   useEffect(() => {
     loadSettings().catch(fail);
+    set({ favs: loadFavs() });
     api.drivers().then((drivers) => set({ drivers })).catch(fail);
     refreshSaved().catch(fail);
     // drop files anywhere to open them

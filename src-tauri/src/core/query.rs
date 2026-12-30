@@ -171,6 +171,14 @@ impl<'a> Where<'a> {
             }
             FilterOp::IsNull => format!("{q} IS NULL"),
             FilterOp::NotNull => format!("{q} IS NOT NULL"),
+            FilterOp::In | FilterOp::NotIn => {
+                let list = f.list();
+                if list.is_empty() {
+                    return;
+                }
+                let (l, r) = self.operands(col, &list);
+                if f.op == FilterOp::In { format!("{l} IN ({})", r.join(", ")) } else { format!("({q} IS NULL OR {l} NOT IN ({}))", r.join(", ")) }
+            }
         };
         self.parts.push(part);
     }
@@ -331,6 +339,24 @@ mod tests {
         let s = select_page(&Test, &t, &cols(), &req);
         assert_eq!(s.sql, r#"SELECT * FROM "users" WHERE CAST("na""me" AS TEXT) LIKE $1 LIMIT 10 OFFSET 0"#);
         assert_ne!(req.filter_key(), PageRequest { column_search: String::new(), ..req.clone() }.filter_key());
+    }
+
+    #[test]
+    fn in_and_not_in() {
+        let t = TableRef { db: None, schema: None, name: "orders".into() };
+        let cols = vec![
+            Column { name: "id".into(), type_name: "int unsigned".into(), ..Default::default() },
+            Column { name: "status".into(), type_name: "varchar(20)".into(), ..Default::default() },
+        ];
+        let req = PageRequest {
+            column_filters: vec![cf("id", FilterOp::In, "3\n7\r\n\n22\n7", ""), cf("status", FilterOp::NotIn, "paid\nit's", ""), cf("id", FilterOp::NotIn, "\n \n", "")],
+            ..Default::default()
+        };
+        let run = count(&Test, &t, &cols, &req);
+        assert_eq!(run.sql, r#"SELECT COUNT(*) FROM "orders" WHERE "id" IN (3, 7, 22) AND ("status" IS NULL OR CAST("status" AS TEXT) NOT IN ($1, $2))"#);
+        let readable = readable_select(&Test, "\"orders\"", &cols, &req);
+        assert!(readable.contains("\"id\" IN (3, 7, 22)"), "{readable}");
+        assert!(readable.contains("NOT IN ('paid', 'it''s')"), "{readable}");
     }
 
     fn cf(column: &str, op: FilterOp, value: &str, value2: &str) -> ColumnFilter {

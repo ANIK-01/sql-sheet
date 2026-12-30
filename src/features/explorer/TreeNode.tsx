@@ -15,6 +15,11 @@ interface Props {
   /** Text to highlight inside the label (search match). */
   match?: string;
   count?: string;
+  /** A star to add or remove a favourite: shown on hover, always when it is one. */
+  star?: { on: boolean; onToggle: () => void };
+  /** Extra class, such as 'srv' for a server row. */
+  className?: string;
+  style?: React.CSSProperties;
   selected?: boolean;
   title?: string;
   onClick: () => void;
@@ -25,10 +30,11 @@ interface Props {
 }
 
 /** One row of the sidebar tree. Clicking the arrow only expands; clicking the row opens. */
-export function TreeNode({ depth = 0, open, onToggle, dot, color, icon, label, match, count, selected, title, onClick, actions, onMenu, testId }: Props) {
+export function TreeNode({ depth = 0, open, onToggle, dot, color, icon, label, match, count, selected, title, onClick, actions, onMenu, testId, star, className, style }: Props) {
   return (
     <div
-      className={`node${depth ? ` d${depth}` : ''}${selected ? ' sel' : ''}`}
+      className={`node${depth ? ` d${depth}` : ''}${selected ? ' sel' : ''}${className ? ` ${className}` : ''}`}
+      style={style}
       role="treeitem"
       tabIndex={0}
       title={title ?? label}
@@ -55,6 +61,20 @@ export function TreeNode({ depth = 0, open, onToggle, dot, color, icon, label, m
       <Icon name={icon} />
       <span className="lbl"><Highlight text={label} match={match} /></span>
       {count ? <span className="cnt">{count}</span> : null}
+      {star && (
+        <button
+          className={`star${star.on ? ' on' : ''}`}
+          title={star.on ? 'Remove from favourites' : 'Add to favourites'}
+          aria-pressed={star.on}
+          onClick={(e) => {
+            e.stopPropagation();
+            star.onToggle();
+          }}
+          data-testid={testId ? `star-${testId}` : undefined}
+        >
+          {star.on ? '★' : '☆'}
+        </button>
+      )}
       {actions}
     </div>
   );

@@ -84,6 +84,10 @@ export interface MenuItem {
   danger?: boolean;
   /** A line drawn above this item. */
   divider?: boolean;
+  /** A small title above this item, starting a group. */
+  heading?: string;
+  /** Its keyboard shortcut, shown on the right. */
+  keys?: string;
   onClick: () => void;
 }
 
@@ -148,6 +152,8 @@ interface AppState {
   gridStats: { tabId: string; cells: number; nums: number; sum: number } | null;
   /** Ctrl+P: go to any table. */
   quickOpen: boolean;
+  /** Favourite databases and tables, per saved connection or file. */
+  favs: import('../features/explorer/favourites').Favs;
   /** F1 or Ctrl+/: the list of keyboard shortcuts. */
   keysHelp: boolean;
   /** Tabs closed lately, newest last, for Ctrl+Shift+T. */
@@ -202,6 +208,7 @@ export const useApp = create<AppState>(() => ({
   menu: null,
   gridStats: null,
   quickOpen: false,
+  favs: {},
   keysHelp: false,
   closedTabs: [],
   confirm: null,

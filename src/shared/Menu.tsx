@@ -27,13 +27,14 @@ export function Menu() {
 
   if (!menu) return null;
   // keep it fully inside the window, whichever side of the screen it opens on
-  const x = Math.max(8, Math.min(menu.x, window.innerWidth - 228));
-  const y = Math.max(8, Math.min(menu.y, window.innerHeight - (menu.items.length * 32 + 24)));
+  const x = Math.max(8, Math.min(menu.x, window.innerWidth - 268));
+  const y = Math.max(8, Math.min(menu.y, window.innerHeight - (menu.items.length * 32 + menu.items.filter((i) => i.heading).length * 22 + 24)));
   return (
     <div className="menu" ref={ref} style={{ left: x, top: y }} role="menu" data-testid="menu">
       {menu.items.map((it) => (
         <div key={it.label}>
           {it.divider && <div className="menu-sep" />}
+          {it.heading && <div className="menu-head">{it.heading}</div>}
           <button
             role="menuitem"
             className={it.danger ? 'danger' : undefined}
@@ -44,6 +45,7 @@ export function Menu() {
           >
             {it.icon && <Icon name={it.icon} size={15} />}
             {it.label}
+            {it.keys && <span className="menu-keys">{it.keys}</span>}
           </button>
         </div>
       ))}

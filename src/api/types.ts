@@ -85,7 +85,9 @@ export interface TableInfo {
 export type FilterOp =
   | 'contains' | 'notContains' | 'startsWith' | 'endsWith'
   | 'equals' | 'notEquals' | 'gt' | 'gte' | 'lt' | 'lte' | 'between'
-  | 'empty' | 'notEmpty' | 'isNull' | 'notNull';
+  | 'empty' | 'notEmpty' | 'isNull' | 'notNull'
+  /** One of a list (IN) / none of a list (NOT IN): the values one per line in `value`. */
+  | 'in' | 'notIn';
 
 /** A filter on one column, set from the filter icon in its header. */
 export interface ColumnFilter {

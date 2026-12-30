@@ -102,6 +102,14 @@ pub fn matches(cell: &Cell, f: &ColumnFilter) -> bool {
         FilterOp::NotEmpty => !null && !text.is_empty(),
         FilterOp::IsNull => null,
         FilterOp::NotNull => !null,
+        FilterOp::In | FilterOp::NotIn => {
+            let list = f.list();
+            if list.is_empty() {
+                return true;
+            }
+            let hit = list.iter().any(|v| cmp(v) == Some(Ordering::Equal));
+            if f.op == FilterOp::In { hit } else { !hit }
+        }
     }
 }
 
@@ -174,6 +182,12 @@ mod tests {
         let null = ColumnFilter { column: "name".into(), op: FilterOp::IsNull, ..Default::default() };
         let p = m.page(&PageRequest { limit: 10, column_filters: vec![gt("1"), null], ..Default::default() });
         assert_eq!(p.rows, vec![vec![int(3), Value::Null]]);
+        let list = |op: FilterOp, col: &str, v: &str| ColumnFilter { column: col.into(), op, value: v.into(), value2: String::new() };
+        let p = m.page(&PageRequest { limit: 10, column_filters: vec![list(FilterOp::In, "id", "1\n3\n9")], ..Default::default() });
+        assert_eq!(p.total, 2);
+        // NOT IN keeps NULL, like Not equal
+        let p = m.page(&PageRequest { limit: 10, column_filters: vec![list(FilterOp::NotIn, "name", "A2")], ..Default::default() });
+        assert_eq!(p.total, 2);
     }
 
     #[test]

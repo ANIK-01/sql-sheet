@@ -17,6 +17,8 @@
         "height": 800,
         "minWidth": 760,
         "minHeight": 480,
+        "decorations": false,
+        "shadow": true,
         "dragDropEnabled": true,
         "center": true,
         "visible": false
