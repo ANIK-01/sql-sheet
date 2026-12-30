@@ -779,3 +779,8 @@ button.st-btn:hover { background: var(--hover); color: var(--ink); }
 .fav-owner .conn-mark { height: 10px; }
 .fav-off { margin-left: auto; font-size: 10.5px; color: var(--ink3); font-style: italic; }
 .favs { padding-bottom: 2px; }
+/* row buttons take no room until the row is hovered, so names get the full width */
+.node .rowbtn, .node .star { display: none; opacity: 1; }
+.node:hover .rowbtn, .node:focus-visible .rowbtn, .node:has(:focus-visible) .rowbtn, .node:hover .star, .node:focus-visible .star, .node:has(:focus-visible) .star, .node .star.on { display: inline-flex; }
+.node .lbl { min-width: 0; flex: 0 1 auto; }
+.node .cnt { flex: none; padding-left: 6px; }
