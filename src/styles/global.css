@@ -754,3 +754,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .st-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 button.st-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; height: 22px; padding: 0 7px; font-size: 11.5px; color: var(--ink3); border-radius: 5px; cursor: pointer; }
 button.st-btn:hover { background: var(--hover); color: var(--ink); }
+/* the top bar is also the window's title bar */
+.toolbar { padding-right: 0; user-select: none; -webkit-user-select: none; min-height: 46px; }
+.toolbar.mac { padding-left: 78px; }
+.toolbar > .spacer { align-self: stretch; }
+.win-ctl { display: flex; align-self: stretch; margin: -8px 0 -8px 8px; flex: none; }
+.win-ctl button { width: 46px; height: auto; border: 0; border-radius: 0; background: transparent; color: var(--ink2); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.win-ctl button:hover { background: var(--hover); color: var(--ink); }
+.win-ctl button.close:hover { background: #e81123; color: #fff; }
+.win-ctl svg { fill: none; stroke: currentColor; stroke-width: 1; shape-rendering: crispEdges; }
+.toolbar button.goto + .spacer { min-width: 24px; }
