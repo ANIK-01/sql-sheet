@@ -8,6 +8,8 @@ interface Props {
   open?: boolean;
   onToggle?: () => void;
   dot?: boolean;
+  /** Connection colour: a small bar before the icon. */
+  color?: string;
   icon: string;
   label: string;
   /** Text to highlight inside the label (search match). */
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** One row of the sidebar tree. Clicking the arrow only expands; clicking the row opens. */
-export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, match, count, selected, title, onClick, actions, onMenu, testId }: Props) {
+export function TreeNode({ depth = 0, open, onToggle, dot, color, icon, label, match, count, selected, title, onClick, actions, onMenu, testId }: Props) {
   return (
     <div
       className={`node${depth ? ` d${depth}` : ''}${selected ? ' sel' : ''}`}
@@ -49,6 +51,7 @@ export function TreeNode({ depth = 0, open, onToggle, dot, icon, label, match, c
         </span>
       )}
       {dot !== undefined && <span className={`dot${dot ? ' on' : ''}`} />}
+      {color && <span className="conn-mark" style={{ background: color }} />}
       <Icon name={icon} />
       <span className="lbl"><Highlight text={label} match={match} /></span>
       {count ? <span className="cnt">{count}</span> : null}

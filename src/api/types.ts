@@ -45,6 +45,8 @@ export interface ConnectConfig {
   showSystem: boolean;
   tls: TlsConfig;
   ssh: SshConfig;
+  /** Colour marking this connection's tabs and sidebar entry ('' for none). */
+  color?: string;
 }
 
 export interface SavedConnection extends ConnectConfig {
@@ -166,6 +168,9 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   tempDir: string;
   pageSize: number;
+  accent: 'blue' | 'teal' | 'violet' | 'amber' | 'rose';
+  zebra: boolean;
+  compact: boolean;
 }
 
 export interface RecentFile {

@@ -1,5 +1,6 @@
+import { autocompletion, type CompletionContext, type CompletionSource } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { MySQL, PostgreSQL, SQLite, sql, type SQLDialect } from '@codemirror/lang-sql';
+import { keywordCompletionSource, MySQL, PostgreSQL, SQLite, sql, type SQLDialect } from '@codemirror/lang-sql';
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
@@ -36,15 +37,22 @@ interface Props {
   onRun: () => void;
   /** More extensions (lint, format keys…), set once. */
   extra?: Extension[];
+  /** Completes table and column names, beside the SQL keywords. Set once. */
+  complete?: CompletionSource;
 }
 
 /** The SQL editor: colours per database, line numbers, bracket matching, undo; Ctrl+Enter runs. */
-export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({ value, driver, onChange, onRun, extra = [] }, handle) {
+export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({ value, driver, onChange, onRun, extra = [], complete }, handle) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
-  const latest = useRef({ onChange, onRun });
-  latest.current = { onChange, onRun };
+  const latest = useRef({ onChange, onRun, driver });
+  latest.current = { onChange, onRun, driver };
+  // keywords for this database, but not right after `alias.` (only columns go there)
+  const keywords = (ctx: CompletionContext) => {
+    if (ctx.matchBefore(/[\w$`"\]]\.[\w$]*/)) return null;
+    return keywordCompletionSource(DIALECTS[latest.current.driver] ?? MySQL, true)(ctx);
+  };
 
   useImperativeHandle(handle, () => ({
     selection: () => {
@@ -70,6 +78,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, Props>(function SqlEditor({
           EditorView.lineWrapping,
           lang.current.of(sql({ dialect: DIALECTS[driver] ?? MySQL, upperCaseKeywords: true })),
           syntaxHighlighting(colours),
+          autocompletion({ activateOnTyping: true, maxRenderedOptions: 60, override: complete ? [complete, keywords] : [keywords] }),
           placeholder('SELECT * FROM table_name LIMIT 100;'),
           keymap.of([{ key: 'Mod-Enter', run: () => (latest.current.onRun(), true), preventDefault: true }, indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           EditorView.updateListener.of((u) => u.docChanged && latest.current.onChange(u.state.doc.toString())),

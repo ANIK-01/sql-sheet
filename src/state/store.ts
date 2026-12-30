@@ -49,6 +49,8 @@ export interface Tab {
   ms?: number;
   view: View;
   widths?: Record<string, number>;
+  /** Columns hidden from view (right-click a header). Exports still include them. */
+  hidden?: string[];
   /** Table tabs: rows (data) or columns and keys (structure). */
   mode?: 'data' | 'structure';
 }
@@ -142,6 +144,14 @@ interface AppState {
   /** The tab whose Add row form is open. */
   addRow: string | null;
   menu: { x: number; y: number; items: MenuItem[] } | null;
+  /** The block of cells selected in the active grid, for the status bar. */
+  gridStats: { tabId: string; cells: number; nums: number; sum: number } | null;
+  /** Ctrl+P: go to any table. */
+  quickOpen: boolean;
+  /** F1 or Ctrl+/: the list of keyboard shortcuts. */
+  keysHelp: boolean;
+  /** Tabs closed lately, newest last, for Ctrl+Shift+T. */
+  closedTabs: Pick<Tab, 'kind' | 'sourceId' | 'db' | 'table' | 'title' | 'sql'>[];
   confirm: ConfirmState | null;
   /** Server (source id) whose New database form is open. */
   newDb: string | null;
@@ -174,7 +184,7 @@ export const useApp = create<AppState>(() => ({
   drivers: [],
   saved: [],
   recent: [],
-  settings: { theme: 'system', tempDir: '', pageSize: 100 },
+  settings: { theme: 'system', tempDir: '', pageSize: 100, accent: 'blue', zebra: false, compact: false },
   sources: {},
   sourceOrder: [],
   savedToSource: {},
@@ -190,6 +200,10 @@ export const useApp = create<AppState>(() => ({
   colFilter: null,
   addRow: null,
   menu: null,
+  gridStats: null,
+  quickOpen: false,
+  keysHelp: false,
+  closedTabs: [],
   confirm: null,
   newDb: null,
   newTable: null,

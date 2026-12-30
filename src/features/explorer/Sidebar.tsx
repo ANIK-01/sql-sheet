@@ -11,6 +11,7 @@ import { connectSaved, openDatabase, toggleDb, toggleSource } from './actions';
 import { RowButton, TreeNode } from './TreeNode';
 import { openMenu } from '../../shared/Menu';
 import { canCreateDatabase, databaseMenu, fileMenu, serverMenu, tableMenu } from '../change/actions';
+import { savedColor } from '../../shared/connColor';
 import { set as setState } from '../../state/store';
 
 const fileIcon = (kind: string) => (kind === 'sqlite' ? 'file' : kind === 'sql' ? 'sql' : kind === 'xlsx' ? 'xlsx' : 'csv');
@@ -194,6 +195,7 @@ export function Sidebar({ width }: { width: number }) {
               open={src ? src.open : false}
               onToggle={() => (sid ? toggleSource(sid) : connectSaved(c.id))}
               dot={!!src}
+              color={savedColor(c)}
               icon={c.driver === 'postgres' ? 'db' : 'server'}
               label={c.name || `${c.user}@${c.host}`}
               match={q}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useApp, type Tab } from '../../state/store';
+import { useApp, type Tab, patchTab } from '../../state/store';
 import { fmt } from '../../shared/format';
 import { Icon } from '../../shared/Icon';
 import { useDebounced } from '../../shared/useDebounced';
@@ -9,6 +9,7 @@ import { canAddRow } from '../edit/actions';
 import { shownColumns } from './columns';
 import { ColumnSearch, clearOnEsc } from './ColumnSearch';
 import { ModeSwitch } from '../structure/ModeSwitch';
+import { connVar, useSourceColor } from '../../shared/connColor';
 import { set } from '../../state/store';
 
 const SIZES = [50, 100, 250, 500, 1000];
@@ -31,8 +32,10 @@ export function GridBar({ tab }: { tab: Tab }) {
   const last = Math.max(0, Math.floor((total - 1) / limit) * limit);
   const go = (o: number) => setView(tab.id, { offset: Math.min(last, Math.max(0, o)) });
   const live = src?.info.kind === 'server';
+  const connHex = useSourceColor(tab.sourceId);
   const columns = state?.page?.columns ?? [];
   const shownCount = shownColumns(columns, tab.view.columnSearch).length;
+  const hiddenHere = columns.filter((c) => tab.hidden?.includes(c)).length;
   const filtering = tab.view.filter || tab.view.columnFilters.length;
   const range = state?.loading ? (filtering ? 'Searching…' : 'Loading…') : state?.page ? `${fmt(total ? offset + 1 : 0)}–${fmt(offset + state.page.rows.length)} of ${fmt(total)}` : '';
 
@@ -40,7 +43,7 @@ export function GridBar({ tab }: { tab: Tab }) {
     <div className="gridbar">
       <ModeSwitch tab={tab} />
       {src && (
-        <span className={`badge ${live ? 'live' : 'file'}`} title={[live ? `Live · ${src.info.version}` : src.info.version, src.info.note].filter(Boolean).join('\n')}>
+        <span className={`badge ${live ? 'live' : 'file'}${connHex ? ' conn' : ''}`} style={connVar(connHex)} title={[live ? `Live · ${src.info.version}` : src.info.version, src.info.note].filter(Boolean).join('\n')}>
           {live ? <>Live<span className="gb-wide"> · {src.info.version}</span></> : src.info.version}{src.info.viaSsh ? ' · SSH' : ''}
         </span>
       )}
@@ -49,6 +52,12 @@ export function GridBar({ tab }: { tab: Tab }) {
         <input id="row-filter" type="search" placeholder={tab.kind === 'db' ? 'Filter tables' : 'Filter rows'} value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => clearOnEsc(e, () => setFilter(''))} />
       </label>
       {tab.kind !== 'db' && <ColumnSearch tab={tab} shown={shownCount} total={columns.length} />}
+      {hiddenHere > 0 && (
+        <button className="small-btn hidden-cols" title={`Hidden: ${tab.hidden!.join(', ')}. Click to show them`} onClick={() => patchTab(tab.id, { hidden: [] })} data-testid="show-hidden">
+          <Icon name="eyeOff" size={13} />
+          {hiddenHere} hidden
+        </button>
+      )}
       <span className="spacer" />
       {(tab.kind === 'table' || tab.kind === 'db') && (
         <button className="icon" onClick={() => refreshTab(tab.id)} title="Refresh (F5): reload from the database, keeping filters and sort" data-testid="refresh-tab" disabled={state?.loading}>

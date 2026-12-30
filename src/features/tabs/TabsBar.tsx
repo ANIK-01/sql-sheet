@@ -3,6 +3,7 @@ import { Icon } from '../../shared/Icon';
 import { openMenu } from '../../shared/Menu';
 import { activate, closeTab, closeTabs, duplicateTab } from './actions';
 import { changesOf } from '../structure/draft';
+import { connVar, savedColor } from '../../shared/connColor';
 import { countEdits } from '../grid/edits';
 
 /** Right-click on a tab: close it, the others, those on one side, or all; or duplicate it. */
@@ -25,6 +26,11 @@ export function TabsBar() {
   const sources = useApp((s) => s.sources);
   const drafts = useApp((s) => s.structureDrafts);
   const edits = useApp((s) => s.gridEdits);
+  const saved = useApp((s) => s.saved);
+  const colorOf = (sourceId: string) => {
+    const id = sources[sourceId]?.info.savedId;
+    return id ? savedColor(saved.find((c) => c.id === id)) : '';
+  };
   const dirty = (id: string) => changesOf(drafts[id]).count > 0 || countEdits(edits[id]).cells > 0;
   return (
     <div className="tabs-row">
@@ -35,7 +41,8 @@ export function TabsBar() {
           return (
             <div
               key={t.id}
-              className={`tab${t.id === active ? ' on' : ''}`}
+              className={`tab${t.id === active ? ' on' : ''}${colorOf(t.sourceId) ? ' has-conn' : ''}`}
+              style={connVar(colorOf(t.sourceId))}
               title={src ? `${src.info.label} › ${label}` : label}
               onClick={() => activate(t.id)}
               onAuxClick={(e) => e.button === 1 && closeTab(t.id)}

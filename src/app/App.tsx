@@ -19,6 +19,8 @@ import { ImportSqlDialog } from '../features/change/ImportSqlDialog';
 import { SqlDumpDialog } from '../features/export/SqlDumpDialog';
 import { CloseAskDialog } from '../features/tabs/CloseAskDialog';
 import { EditAskDialog } from '../features/grid/EditAskDialog';
+import { QuickOpen } from '../features/quickopen/QuickOpen';
+import { KeysHelp } from './KeysHelp';
 import { loadSettings } from '../features/settings/theme';
 import { TabsBar } from '../features/tabs/TabsBar';
 import { UpdateBar } from '../features/updates/UpdateBar';
@@ -89,6 +91,8 @@ export function App() {
       <CellDialog />
       <CloseAskDialog />
       <EditAskDialog />
+      <QuickOpen />
+      <KeysHelp />
       {colFilter && <ColumnFilterBox key={`${colFilter.tabId}|${colFilter.column}|${colFilter.x}`} />}
       {addRow && <AddRowDialog key={addRow} />}
       {confirmChange && <ConfirmChange key={JSON.stringify(confirmChange.change).slice(0, 200)} />}

@@ -8,6 +8,7 @@ import { checkNow, placeRunError, sqlChecks, type RunError } from './checks';
 import { formatEditor } from './format';
 import { toggleFold } from './split';
 import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
+import { schemaCompletion } from './complete';
 
 export function QueryEditor({ tab }: { tab: Tab }) {
   const src = useApp((s) => s.sources[tab.sourceId]);
@@ -26,8 +27,19 @@ export function QueryEditor({ tab }: { tab: Tab }) {
     view.focus();
   };
   const checks = useMemo(
-    () => [...sqlChecks(tab.id, () => driver.current, () => runError.current, setMarks), keymap.of([{ key: 'Mod-Shift-f', run: (v) => (tidy(v), true), preventDefault: true }])],
+    () => [
+      ...sqlChecks(tab.id, () => driver.current, () => runError.current, setMarks),
+      keymap.of([{ key: 'Mod-Shift-f', run: (v) => (tidy(v), true), preventDefault: true }])],
     [tab.id], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const complete = useMemo(
+    () =>
+      schemaCompletion(() => {
+        const t = useApp.getState().tabs.find((x) => x.id === tab.id);
+        return t ? { sourceId: t.sourceId, db: t.db ?? null } : null;
+      }),
+    [tab.id],
   );
 
   const run = async () => {
@@ -70,7 +82,7 @@ export function QueryEditor({ tab }: { tab: Tab }) {
 
   return (
     <div className="editor-wrap">
-      <SqlEditor ref={ref} value={tab.sql ?? ''} driver={src?.info.driver ?? 'mysql'} onChange={(sql) => patchTab(tab.id, { sql })} onRun={run} extra={checks} />
+      <SqlEditor ref={ref} value={tab.sql ?? ''} driver={src?.info.driver ?? 'mysql'} onChange={(sql) => patchTab(tab.id, { sql })} onRun={run} extra={checks} complete={complete} />
       {marks.length > 0 && (
         <div className="problems" data-testid="problems">
           {marks.slice(0, 3).map((m, i) => (

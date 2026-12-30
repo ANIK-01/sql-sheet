@@ -24,6 +24,14 @@ export function autoWidths(p: Page): number[] {
   });
 }
 
+/** The width that shows the longest value on the page and the header in full. */
+export function fitWidth(p: Page, i: number): number {
+  let chars = 0;
+  for (const r of p.rows) chars = Math.max(chars, Math.min(120, cellText(r[i]).length));
+  const header = Math.max(p.columns[i].length * 7.8, (p.types[i] ?? '').length * 6.2) + 62;
+  return Math.round(Math.min(900, Math.max(64, chars * 7.4 + 22, header)));
+}
+
 /** Indexes of the columns whose name contains `search` (all of them when it is empty). */
 export function shownColumns(columns: string[], search: string | undefined): number[] {
   const q = (search ?? '').trim().toLowerCase();

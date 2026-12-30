@@ -41,6 +41,8 @@ pub struct ConnectConfig {
     pub tls: TlsConfig,
     /// Optional SSH tunnel to reach a server that isn't open to the internet.
     pub ssh: crate::net::SshConfig,
+    /// Colour that marks this connection's tabs and sidebar entry: "red", "green"... Empty: none.
+    pub color: String,
 }
 
 /// Where a server driver actually connects. Usually host:port from the config; with an

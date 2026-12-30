@@ -84,11 +84,47 @@ export function closeTab(id: string, force = false) {
   discardEdits(id);
   set((s) => {
     const i = s.tabs.findIndex((t) => t.id === id);
+    const gone = s.tabs[i];
+    const closedTabs = gone ? [...s.closedTabs, { kind: gone.kind, sourceId: gone.sourceId, db: gone.db, table: gone.table, title: gone.title, sql: gone.sql }].slice(-20) : s.closedTabs;
     const tabs = s.tabs.filter((t) => t.id !== id);
     const { [id]: _gone, ...pages } = s.pages;
     const activeTab = s.activeTab === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.activeTab;
-    return { tabs, pages, activeTab };
+    return { tabs, pages, activeTab, closedTabs };
   });
+}
+
+/** Ctrl+Shift+T: opens the tab closed last again (if its connection is still open). */
+export function reopenClosedTab(): boolean {
+  const s = get();
+  for (let i = s.closedTabs.length - 1; i >= 0; i--) {
+    const t = s.closedTabs[i];
+    set({ closedTabs: s.closedTabs.slice(0, i) });
+    if (!s.sources[t.sourceId]) continue;
+    if (t.kind === 'table' && t.table) openTable(t.sourceId, t.table, t.title);
+    else if (t.kind === 'db' && t.db) openDbTab(t.sourceId, t.db);
+    else if (t.kind === 'query') addTab({ kind: 'query', sourceId: t.sourceId, db: t.db, title: t.title, sql: t.sql ?? '', resultId: null });
+    return true;
+  }
+  return false;
+}
+
+/** Ctrl+Tab and Ctrl+Shift+Tab: the next or previous tab, round the end. */
+export function cycleTab(step: 1 | -1) {
+  const { tabs, activeTab } = get();
+  if (tabs.length < 2) return;
+  const i = tabs.findIndex((t) => t.id === activeTab);
+  activate(tabs[(i + step + tabs.length) % tabs.length].id);
+}
+
+/** Alt+arrows: the previous or next page of rows. */
+export function turnPage(id: string, step: 1 | -1) {
+  const t = get().tabs.find((x) => x.id === id);
+  const total = get().pages[id]?.page?.total ?? 0;
+  if (!t || t.kind === 'db') return;
+  const { offset, limit } = t.view;
+  const last = Math.max(0, Math.floor((total - 1) / limit) * limit);
+  const next = Math.min(last, Math.max(0, offset + step * limit));
+  if (next !== offset) setView(id, { offset: next });
 }
 
 /** Closes several tabs at once (right-click menu, close-all button). */
