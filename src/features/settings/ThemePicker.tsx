@@ -30,8 +30,8 @@ export function ThemePicker() {
   }, [open]);
   return (
     <div className="appearance" ref={box}>
-      <button className="theme-pick" title="Appearance" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="appearance">
-        <Icon name="theme" />
+      <button className="st-btn" title="Appearance: theme, accent colour, rows" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="appearance">
+        <Icon name="palette" size={14} />
         <span>{s.theme === 'system' ? 'System' : s.theme === 'dark' ? 'Dark' : 'Light'}</span>
       </button>
       {open && (

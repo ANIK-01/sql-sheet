@@ -722,3 +722,35 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .keys kbd { margin: 0 1px; }
 .keys-or { margin: 0 3px; }
 .status .keys-btn { display: inline-flex; align-items: center; color: var(--ink3); }
+/* top bar: New and Open, Go to table, Export */
+.toolbar { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.toolbar .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; color: var(--ink); margin-right: 6px; white-space: nowrap; flex: none; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.toolbar button { flex: none; }
+.toolbar button.ghost { border-color: transparent; background: transparent; }
+.toolbar button.ghost:hover { background: var(--hover); }
+.toolbar .tb-new { gap: 5px; padding-right: 7px; }
+.tb-sep { width: 1px; height: 20px; background: var(--line); flex: none; margin: 0 2px; }
+.toolbar button.goto { flex: 0 1 340px; min-width: 120px; justify-content: flex-start; gap: 7px; color: var(--ink3); background: var(--bg); border-color: var(--line2); font-weight: 400; }
+.toolbar button.goto:hover { border-color: var(--accent); color: var(--ink2); }
+.goto-text { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar button.goto kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 5px; color: var(--ink3); background: var(--panel); }
+@media (max-width: 860px) {
+  .toolbar .tb-label { display: none; }
+  .toolbar button.goto kbd { display: none; }
+}
+/* menus: group titles and shortcuts */
+.menu-head { padding: 6px 10px 2px; font-size: 11px; color: var(--ink3); }
+.menu .menu-keys { margin-left: auto; padding-left: 18px; font-size: 11px; color: var(--ink3); }
+/* status bar: where you are · what you see · the selection · tools */
+.status { gap: 10px; }
+.st-where { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.st-where b { font-weight: 600; color: var(--ink); }
+.st-where .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); flex: none; }
+.st-where .dot.on { background: var(--ok); }
+.st-where .dot.file { background: var(--accent); }
+.st-dim { color: var(--ink3); overflow: hidden; text-overflow: ellipsis; }
+.st-sep { width: 1px; height: 14px; background: var(--line2); flex: none; }
+.st-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+button.st-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; height: 22px; padding: 0 7px; font-size: 11.5px; color: var(--ink3); border-radius: 5px; cursor: pointer; }
+button.st-btn:hover { background: var(--hover); color: var(--ink); }

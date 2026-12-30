@@ -84,6 +84,10 @@ export interface MenuItem {
   danger?: boolean;
   /** A line drawn above this item. */
   divider?: boolean;
+  /** A small title above this item, starting a group. */
+  heading?: string;
+  /** Its keyboard shortcut, shown on the right. */
+  keys?: string;
   onClick: () => void;
 }
 
