@@ -1,6 +1,6 @@
 [package]
 name = "sql-sheet"
-version = "2.0.7"
+version = "2.0.8"
 description = "Lightweight desktop SQL viewer with a spreadsheet grid"
 authors = ["ANIK-01 <anikmd445@gmail.com>"]
 license = "MIT"
