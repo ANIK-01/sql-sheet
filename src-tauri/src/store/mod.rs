@@ -19,11 +19,17 @@ pub struct Settings {
     /// Where temporary copies of big files go. Empty: automatic.
     pub temp_dir: String,
     pub page_size: u32,
+    /// Accent colour: "blue", "teal", "violet", "amber" or "rose".
+    pub accent: String,
+    /// Shade every other row in the grid.
+    pub zebra: bool,
+    /// Shorter grid rows.
+    pub compact: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: "system".into(), temp_dir: String::new(), page_size: 100 }
+        Settings { theme: "system".into(), temp_dir: String::new(), page_size: 100, accent: "blue".into(), zebra: false, compact: false }
     }
 }
 

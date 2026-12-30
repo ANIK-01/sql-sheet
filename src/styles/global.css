@@ -257,8 +257,8 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .grid-empty { padding: 40px; color: var(--ink2); text-align: center; }
 .grid-error { margin: 16px; padding: 12px 14px; border-radius: var(--r); background: var(--err-bg); color: var(--err); white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }
 
-.status { display: flex; align-items: center; gap: 16px; padding: 0 12px; height: 28px; border-top: 1px solid var(--line); background: var(--side); color: var(--ink2); font-size: 12px; flex: none; white-space: nowrap; overflow: hidden; }
-.status .note { overflow: hidden; text-overflow: ellipsis; text-align: right; flex: 1; }
+.status { display: flex; align-items: center; gap: 16px; padding: 0 12px; height: 28px; border-top: 1px solid var(--line); background: var(--side); color: var(--ink2); font-size: 12px; flex: none; white-space: nowrap; overflow: visible; min-width: 0; }
+.status .note { overflow: hidden; text-overflow: ellipsis; text-align: right; flex: 1; min-width: 0; }
 .theme-pick { display: flex; align-items: center; gap: 4px; color: var(--ink3); flex: none; }
 .theme-pick select { height: 22px; font-size: 12px; padding: 0 4px; border-color: transparent; background: transparent; color: var(--ink2); cursor: pointer; }
 .theme-pick select:hover { border-color: var(--line2); background: var(--panel); }
@@ -645,3 +645,41 @@ button.conn-swatch.on { border-color: var(--panel); box-shadow: 0 0 0 2px var(--
 .tab.has-conn { box-shadow: inset 0 2px 0 var(--conn); }
 .badge.conn { background: color-mix(in srgb, var(--conn) 16%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--conn); }
 .tab.on.has-conn { box-shadow: inset 0 2px 0 var(--conn), inset 0 -2px 0 var(--accent); }
+/* Appearance: accent colours, zebra rows, compact rows */
+:root { --mix-bg: 13%; --mix-band: 8%; --mix-head: 15%; --mix-cross: 26%; --ink-base: #000; --ink-pct: 78%; --zebra: #f8f9fb; }
+:root[data-theme="dark"] { --mix-bg: 26%; --mix-band: 14%; --mix-head: 22%; --mix-cross: 36%; --ink-base: #fff; --ink-pct: 50%; --zebra: #1f2226; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --mix-bg: 26%; --mix-band: 14%; --mix-head: 22%; --mix-cross: 36%; --ink-base: #fff; --ink-pct: 50%; --zebra: #1f2226; }
+}
+:root[data-accent="teal"] { --accent: #0d9488; }
+:root[data-accent="violet"] { --accent: #7c3aed; }
+:root[data-accent="amber"] { --accent: #d97706; }
+:root[data-accent="rose"] { --accent: #e11d48; }
+:root[data-accent] {
+  --accent-bg: color-mix(in srgb, var(--accent) var(--mix-bg), var(--panel));
+  --accent-ink: color-mix(in srgb, var(--accent) var(--ink-pct), var(--ink-base));
+  --band: color-mix(in srgb, var(--accent) var(--mix-band), var(--panel));
+  --band-head: color-mix(in srgb, var(--accent) var(--mix-head), var(--panel));
+  --cross: color-mix(in srgb, var(--accent) var(--mix-cross), var(--panel));
+}
+:root[data-zebra] .grid tbody tr:nth-child(even) { background: var(--zebra); }
+:root[data-density="compact"] .grid td { height: 21px; }
+:root[data-density="compact"] .grid { font-size: 12px; }
+/* values in the grid */
+.grid td.bool .yes { color: var(--ok); font-weight: 600; }
+.grid td.bool .no { color: var(--ink3); }
+.grid td.when { color: var(--ink2); }
+/* appearance panel */
+.appearance { position: relative; flex: none; }
+button.theme-pick { border: 0; background: transparent; height: 22px; padding: 0 6px; font-size: 12px; color: var(--ink2); gap: 5px; }
+button.theme-pick:hover { background: var(--hover); }
+.appearance-pop { position: absolute; right: 0; bottom: calc(100% + 6px); width: 240px; background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; z-index: 40; font-size: 12px; color: var(--ink); }
+.ap-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ap-row > span { color: var(--ink2); }
+.ap-row .seg { display: flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+.ap-row .seg button { border: 0; border-radius: 0; height: 24px; padding: 0 9px; font-size: 12px; background: transparent; }
+.ap-row .seg button.on { background: var(--accent); color: #fff; }
+.ap-swatches { display: flex; gap: 6px; }
+.ap-check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ap-row .seg button { display: inline-flex; align-items: center; justify-content: center; line-height: 1; min-height: 0; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }

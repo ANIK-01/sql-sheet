@@ -168,6 +168,9 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   tempDir: string;
   pageSize: number;
+  accent: 'blue' | 'teal' | 'violet' | 'amber' | 'rose';
+  zebra: boolean;
+  compact: boolean;
 }
 
 export interface RecentFile {

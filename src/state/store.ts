@@ -174,7 +174,7 @@ export const useApp = create<AppState>(() => ({
   drivers: [],
   saved: [],
   recent: [],
-  settings: { theme: 'system', tempDir: '', pageSize: 100 },
+  settings: { theme: 'system', tempDir: '', pageSize: 100, accent: 'blue', zebra: false, compact: false },
   sources: {},
   sourceOrder: [],
   savedToSource: {},

@@ -24,6 +24,7 @@ function whereOf(driver: string, column: string, v: Page['rows'][number][number]
 }
 
 const ROW = 26;
+const ROW_COMPACT = 21;
 
 function showCell(tab: Tab, page: Page, r: number, c: number) {
   const v = page.rows[r][c];
@@ -54,6 +55,20 @@ function marked(name: string, q: string) {
   );
 }
 
+/** What kind of value a column holds, for how it is drawn. */
+function valueKind(type: string): 'bool' | 'when' | '' {
+  const t = type.toLowerCase();
+  if (/^(bool|boolean|tinyint\(1\)|bit\(1\))(?![\w(])/.test(t)) return 'bool';
+  if (/^(date|datetime|timestamp|time|year)\b|timestamp|^interval/.test(t)) return 'when';
+  return '';
+}
+
+/** true or false for 1/0 and true/false; null for anything else (left as it is). */
+function yesNo(text: string): boolean | null {
+  const t = text.toLowerCase();
+  return t === '1' || t === 'true' || t === 't' ? true : t === '0' || t === 'false' || t === 'f' ? false : null;
+}
+
 export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefined }) {
   const wrap = useRef<HTMLDivElement>(null);
   const page = state?.page ?? null;
@@ -71,6 +86,9 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   const [hiRow, setHiRow] = useState<number | null>(null);
   const [hiCol, setHiCol] = useState<string | null>(null);
   const numeric = useMemo(() => state?.numeric ?? (page ? numericColumns(page) : []), [page, state?.numeric]);
+  // yes/no columns show ✓ and ✗; dates and times are drawn a little softer
+  const rowH = useApp((st) => (st.settings.compact ? ROW_COMPACT : ROW));
+  const kinds = useMemo(() => (page ? page.types.map(valueKind) : []), [page]);
   const auto = useMemo(() => (page ? autoWidths(page) : []), [page]);
   const widths = page ? page.columns.map((c, i) => tab.widths?.[c] ?? auto[i]) : [];
   // the column search shows only the columns whose name matches; indexes stay those of the page
@@ -90,7 +108,8 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   const rnWidth = Math.max(44, String(tab.view.offset + (page?.rows.length ?? 0)).length * 8 + 18) + (canPick ? 22 : 0);
 
-  const v = useVirtualizer({ count: page?.rows.length ?? 0, getScrollElement: () => wrap.current, estimateSize: () => ROW, overscan: 24 });
+  const v = useVirtualizer({ count: page?.rows.length ?? 0, getScrollElement: () => wrap.current, estimateSize: () => rowH, overscan: 24 });
+  useEffect(() => v.measure(), [rowH]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setSel(null);
@@ -262,7 +281,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
             const row = page.rows[r];
             const inRow = hiRow === r;
             return (
-              <tr key={r} style={{ height: ROW }} className={pickedSet.has(r) ? 'picked' : undefined}>
+              <tr key={r} style={{ height: rowH }} className={pickedSet.has(r) ? 'picked' : undefined}>
                 <td className={inRow ? 'rn xr' : 'rn'} title="Highlight this row" onClick={() => setHiRow((x) => (x === r ? null : r))}>
                   {canPick && (
                     <input
@@ -291,7 +310,7 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                   const text = isNull ? 'NULL' : cellText(val);
                   const shown = text.length > 300 ? `${text.slice(0, 300)}…` : text;
                   const cls = [
-                    isNull ? 'nul' : numeric[c] ? 'num' : '',
+                    isNull ? 'nul' : kinds[c] === 'bool' && yesNo(text) !== null ? 'bool' : numeric[c] ? 'num' : kinds[c] === 'when' ? 'when' : '',
                     sel?.r === r && sel?.c === c ? 'sel' : '',
                     isOverview && c === 0 ? 'link' : '',
                     inRow ? 'xr' : '',
@@ -333,7 +352,11 @@ export function DataGrid({ tab, state }: { tab: Tab; state: PageState | undefine
                       onContextMenu={(e) => cellMenu(e, r, c)}
                       data-testid={`cell-${r}-${c}`}
                     >
-                      {isOverview && c === 2 && typeof val === 'number' ? val.toLocaleString() : shown.replace(/\r?\n/g, ' ↵ ')}
+                      {isOverview && c === 2 && typeof val === 'number'
+                        ? val.toLocaleString()
+                        : !isNull && kinds[c] === 'bool' && yesNo(text) !== null
+                          ? <span className={yesNo(text) ? 'yes' : 'no'} title={text}>{yesNo(text) ? '✓' : '✗'}</span>
+                          : shown.replace(/\r?\n/g, ' ↵ ')}
                       {changed && (
                         <button className="cell-undo" title={`Undo: was ${original(page, r, c) ?? 'NULL'}`} onClick={(e) => { e.stopPropagation(); undoCell(tab.id, r, c); }}>
                           <Icon name="undo" />
