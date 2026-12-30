@@ -3,6 +3,7 @@ import { get, patchDb, set, type MenuItem, type Tab } from '../../state/store';
 import { fmt } from '../../shared/format';
 import { closeTab, loadPage, openTable } from '../tabs/actions';
 import { closeSource, connectSaved, deleteSaved, loadDatabases, loadTables } from '../explorer/actions';
+import { forgetColumns } from '../query/complete';
 import { pickSqlToImport } from './ImportSqlDialog';
 
 const sameTable = (a?: TableRef, b?: TableRef) =>
@@ -24,6 +25,7 @@ const tabsOf = (pred: (t: Tab) => boolean) => get().tabs.filter(pred);
 // ── refresh after a change ────────────────────────────────────────────────
 
 async function afterTableChange(sourceId: string, table: TableRef, dbKey: string) {
+  forgetColumns(sourceId);
   for (const t of tabsOf((t) => t.sourceId === sourceId && sameTable(t.table, table))) loadPage(t.id);
   set((s) => ({ selection: Object.fromEntries(Object.entries(s.selection).filter(([id]) => !s.tabs.some((t) => t.id === id && sameTable(t.table, table)))) }));
   await loadTables(sourceId, dbKey);

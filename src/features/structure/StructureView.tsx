@@ -19,6 +19,7 @@ import { SqlPreviewDialog } from './SqlPreviewDialog';
 import { ColumnSearch, nameMatches } from '../grid/ColumnSearch';
 import { allowsUnsigned, isUnsigned, setUnsigned, withoutUnsigned } from './unsigned';
 import { setView } from '../tabs/actions';
+import { forgetColumns } from '../query/complete';
 
 const TYPES: Record<string, string[]> = {
   mysql: ['int(11)', 'int(10) unsigned', 'bigint(20)', 'bigint(20) unsigned', 'tinyint(1)', 'decimal(10,2)', 'double', 'varchar(255)', 'text', 'longtext', 'date', 'datetime', 'timestamp', 'time', 'json', 'blob'],
@@ -179,6 +180,7 @@ export function StructureView({ tab }: { tab: Tab }) {
             // the tab follows the table to its new name
             const table = { ...tab.table!, name: renamed };
             patchTab(tab.id, { table, title: tab.title.replace(/[^.]*$/, renamed) });
+            forgetColumns(tab.sourceId);
             loadTables(tab.sourceId, tab.table!.db ?? 'main');
             resetDraft(tab.id, await api.structure.get(tab.sourceId, table), renamed);
           } else load();
