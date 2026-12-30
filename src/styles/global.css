@@ -764,3 +764,18 @@ button.st-btn:hover { background: var(--hover); color: var(--ink); }
 .win-ctl button.close:hover { background: #e81123; color: #fff; }
 .win-ctl svg { fill: none; stroke: currentColor; stroke-width: 1; shape-rendering: crispEdges; }
 .toolbar button.goto + .spacer { min-width: 24px; }
+/* favourites and server colours in the sidebar */
+.node .star { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--ink3); font-size: 13px; line-height: 1; justify-content: center; opacity: 0; margin-left: 2px; }
+.node .cnt + .star, .node .lbl + .star { margin-left: auto; }
+.node .cnt + .star { margin-left: 2px; }
+.node:hover .star, .node .star:focus-visible { opacity: 1; }
+.node .star.on { opacity: 1; color: #f2a30f; }
+.node .star:hover { color: #f2a30f; background: none; }
+.node.srv { background: color-mix(in srgb, var(--conn) 9%, transparent); }
+.node.srv:hover { background: color-mix(in srgb, var(--conn) 15%, transparent); }
+.node.srv .lbl { color: var(--ink); font-weight: 600; }
+.tag.conn-tag { background: color-mix(in srgb, var(--conn) 22%, transparent); color: var(--ink); }
+.fav-owner { display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; font-size: 11px; color: var(--ink3); }
+.fav-owner .conn-mark { height: 10px; }
+.fav-off { margin-left: auto; font-size: 10.5px; color: var(--ink3); font-style: italic; }
+.favs { padding-bottom: 2px; }

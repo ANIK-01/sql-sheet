@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { api, type TableInfo } from '../../api';
@@ -7,17 +7,85 @@ import { fileName, fmt } from '../../shared/format';
 import { Icon } from '../../shared/Icon';
 import { openTable } from '../tabs/actions';
 import { openPaths } from '../files/actions';
-import { connectSaved, openDatabase, toggleDb, toggleSource } from './actions';
+import { connectSaved, loadTables, openDatabase, toggleDb, toggleSource } from './actions';
 import { RowButton, TreeNode } from './TreeNode';
 import { openMenu } from '../../shared/Menu';
 import { canCreateDatabase, databaseMenu, fileMenu, serverMenu, tableMenu } from '../change/actions';
-import { savedColor } from '../../shared/connColor';
+import { CONN_COLORS, savedColor } from '../../shared/connColor';
+import { dbEntry, favItem, isFav, openFav, ownerOf, parseEntry, tableEntry, toggleFav } from './favourites';
 import { set as setState } from '../../state/store';
 
 const fileIcon = (kind: string) => (kind === 'sqlite' ? 'file' : kind === 'sql' ? 'sql' : kind === 'xlsx' ? 'xlsx' : 'csv');
 const rowsLabel = (t: TableInfo) => (t.rows === null ? '' : `${t.approx ? '~' : ''}${fmt(t.rows)}`);
 const has = (text: string, q: string) => !q || text.toLowerCase().includes(q);
 const filterKey = (sourceId: string, db: string) => `${sourceId}|${db}`;
+/** A word on a server row for the colours that mean something. */
+const TAGS: Record<string, string> = { red: 'prod', amber: 'staging', green: 'local' };
+
+/** Favourite databases and tables, grouped by connection, above the servers. */
+function Favourites({ q }: { q: string }) {
+  const favs = useApp((s) => s.favs);
+  const saved = useApp((s) => s.saved);
+  const sources = useApp((s) => s.sources);
+  const order = useApp((s) => s.sourceOrder);
+  const savedToSource = useApp((s) => s.savedToSource);
+  const cur = useApp((s) => s.tabs.find((t) => t.id === s.activeTab));
+  const [openDbs, setOpenDbs] = useState<Record<string, boolean>>({});
+  // owners in the sidebar's order: saved connections, then open files
+  const owners: { owner: string; name: string; color: string; sid?: string }[] = [
+    ...saved.map((c) => ({ owner: `c:${c.id}`, name: c.name || `${c.user}@${c.host}`, color: savedColor(c), sid: savedToSource[c.id] })),
+    ...order.filter((id) => sources[id]?.info.kind === 'file').map((id) => ({ owner: `f:${sources[id].info.file}`, name: sources[id].info.label, color: '', sid: id })),
+  ].filter((o) => favs[o.owner]?.length);
+  if (!owners.length) return null;
+  return (
+    <div className="favs" data-testid="favourites">
+      <div className="sb-head">Favourites</div>
+      {owners.map((o) => {
+        const entries = favs[o.owner].filter((e) => { const p = parseEntry(e); return has(p.table ?? p.db, q); });
+        if (!entries.length) return null;
+        return (
+          <div key={o.owner}>
+            <div className="fav-owner" title={o.sid ? o.name : `${o.name} (not connected: a click connects)`}>
+              {o.color && <span className="conn-mark" style={{ background: o.color }} />}
+              {o.name}
+              {!o.sid && <span className="fav-off">not connected</span>}
+            </div>
+            {entries.map((e) => {
+              const p = parseEntry(e);
+              const k = `${o.owner}|${e}`;
+              const node = o.sid ? sources[o.sid]?.dbs?.[p.db] : undefined;
+              const isOpen = !p.table && !!openDbs[k] && !!o.sid;
+              const selected = !!o.sid && cur?.sourceId === o.sid && (p.table ? cur.kind === 'table' && cur.db === p.db && cur.title.endsWith(p.table) : cur.kind === 'db' && cur.db === p.db);
+              return (
+                <div key={e}>
+                  <TreeNode
+                    depth={0}
+                    open={p.table || !o.sid ? undefined : isOpen}
+                    onToggle={() => {
+                      setOpenDbs((x) => ({ ...x, [k]: !x[k] }));
+                      if (!isOpen && o.sid && node && !node.tables && !node.loading) loadTables(o.sid, p.db);
+                    }}
+                    icon={p.table ? 'table' : 'db'}
+                    label={p.table ?? p.db}
+                    match={q}
+                    count={p.table && !sources[o.sid ?? '']?.info.flat ? p.db : node?.tables ? String(node.tables.length) : ''}
+                    selected={selected}
+                    testId={`fav-${p.table ?? p.db}`}
+                    title={p.table ? `${p.table} in ${p.db} · ${o.name}` : `${p.db} · ${o.name}`}
+                    onClick={() => openFav(o.owner, e)}
+                    onMenu={(ev) => openMenu(ev, [{ label: 'Remove from favourites', icon: 'starOff', onClick: () => toggleFav(o.owner, e, p.table ?? p.db) }])}
+                    star={{ on: true, onToggle: () => toggleFav(o.owner, e, p.table ?? p.db) }}
+                  />
+                  {isOpen && o.sid && <Tables sourceId={o.sid} db={p.db} depth={1} />}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /** The tables of one opened database, with its own filter box above them. */
 function Tables({ sourceId, db, depth }: { sourceId: string; db: string; depth: 1 | 2 }) {
@@ -26,11 +94,15 @@ function Tables({ sourceId, db, depth }: { sourceId: string; db: string; depth: 
   const filter = useApp((s) => s.tableFilters[key] ?? '');
   const cur = useApp((s) => s.tabs.find((t) => t.id === s.activeTab));
   const setFilter = (v: string) => set((s) => ({ tableFilters: { ...s.tableFilters, [key]: v } }));
+  const favs = useApp((s) => s.favs);
+  const owner = ownerOf(sourceId);
+  const fav = (t: TableInfo) => isFav(favs, owner, tableEntry(db, t.label));
 
   if (!node?.tables) return <div className={`empty-line d${depth}`}>Loading…</div>;
   if (!node.tables.length) return <div className={`empty-line d${depth}`}>No tables</div>;
   const q = filter.trim().toLowerCase();
-  const list = node.tables.filter((t) => has(t.label, q));
+  // starred tables first, then the rest in their usual order
+  const list = node.tables.filter((t) => has(t.label, q)).sort((a, b) => Number(fav(b)) - Number(fav(a)));
   return (
     <>
       <label className={`tfilter${depth === 1 ? ' d1' : ''}`} title={`Filter the tables of ${db === 'main' ? 'this file' : db}`}>
@@ -59,8 +131,9 @@ function Tables({ sourceId, db, depth }: { sourceId: string; db: string; depth: 
           testId={`table-${t.label}`}
           selected={cur?.kind === 'table' && cur.sourceId === sourceId && cur.table?.name === t.table.name && cur.table?.schema === t.table.schema && cur.db === t.table.db}
           onClick={() => openTable(sourceId, t.table, t.label)}
-          onMenu={(e) => openMenu(e, tableMenu(sourceId, db, t))}
-          actions={<RowButton icon="dots" title="More" testId={`more-table-${t.label}`} onClick={(e) => openMenu(e, tableMenu(sourceId, db, t))} />}
+          onMenu={(e) => openMenu(e, [...favItem(sourceId, tableEntry(db, t.label), t.label), ...tableMenu(sourceId, db, t)])}
+          star={owner ? { on: fav(t), onToggle: () => toggleFav(owner, tableEntry(db, t.label), t.label) } : undefined}
+          actions={<RowButton icon="dots" title="More" testId={`more-table-${t.label}`} onClick={(e) => openMenu(e, [...favItem(sourceId, tableEntry(db, t.label), t.label), ...tableMenu(sourceId, db, t)])} />}
         />
       ))}
       {q && !list.length && <div className={`empty-line d${depth}`}>No tables match "{filter.trim()}"</div>}
@@ -72,6 +145,8 @@ function Tables({ sourceId, db, depth }: { sourceId: string; db: string; depth: 
 function SourceChildren({ sourceId, q, showAll }: { sourceId: string; q: string; showAll: boolean }) {
   const src = useApp((s) => s.sources[sourceId]);
   const cur = useApp((s) => s.tabs.find((t) => t.id === s.activeTab));
+  const favs = useApp((s) => s.favs);
+  const owner = ownerOf(sourceId);
   if (!src) return null;
   if (!src.dbs) return src.open ? <div className="empty-line d1">Loading…</div> : null;
   if (src.info.flat) return src.open ? <Tables sourceId={sourceId} db="main" depth={1} /> : null;
@@ -95,7 +170,8 @@ function SourceChildren({ sourceId, q, showAll }: { sourceId: string; q: string;
               testId={`db-${db}`}
               selected={cur?.kind === 'db' && cur.sourceId === sourceId && cur.db === db}
               onClick={() => openDatabase(sourceId, db)}
-              onMenu={(e) => openMenu(e, databaseMenu(sourceId, db))}
+              onMenu={(e) => openMenu(e, [...favItem(sourceId, dbEntry(db), db), ...databaseMenu(sourceId, db)])}
+              star={owner ? { on: isFav(favs, owner, dbEntry(db)), onToggle: () => toggleFav(owner, dbEntry(db), db) } : undefined}
               actions={
                 <>
                   <RowButton icon="tablePlus" title="New table" testId={`newtable-${db}`} onClick={() => setState({ newTable: { sourceId, db } })} />
@@ -184,6 +260,7 @@ export function Sidebar({ width }: { width: number }) {
         {view.matches !== null && <span className="ts-count">{view.matches} match{view.matches === 1 ? '' : 'es'}</span>}
       </label>
 
+      <Favourites q={q} />
       <div className="sb-head">Live servers</div>
       {saved.length === 0 && <div className="empty-line">No servers yet. Use New connection.</div>}
       {saved.length > 0 && q && view.servers.length === 0 && <div className="empty-line">No matching servers</div>}
@@ -196,6 +273,8 @@ export function Sidebar({ width }: { width: number }) {
               onToggle={() => (sid ? toggleSource(sid) : connectSaved(c.id))}
               dot={!!src}
               color={savedColor(c)}
+              className={savedColor(c) ? 'srv' : undefined}
+              style={savedColor(c) ? ({ '--conn': savedColor(c) } as React.CSSProperties) : undefined}
               icon={c.driver === 'postgres' ? 'db' : 'server'}
               label={c.name || `${c.user}@${c.host}`}
               match={q}
@@ -206,6 +285,7 @@ export function Sidebar({ width }: { width: number }) {
               onMenu={(e) => openMenu(e, serverMenu(c, sid))}
               actions={
                 <>
+                  {TAGS[c.color ?? ''] && <span className="tag conn-tag" title={CONN_COLORS.find((x) => x.id === c.color)?.hint}>{TAGS[c.color ?? '']}</span>}
                   {c.ssh.enabled && <span className="tag" title="Through an SSH tunnel">SSH</span>}
                   {sid && canCreateDatabase(sid) && <RowButton icon="dbPlus" title="New database" testId={`newdb-${c.name}`} onClick={() => setState({ newDb: sid })} />}
                   <RowButton icon="dots" title="More" testId={`more-server-${c.name}`} onClick={(e) => openMenu(e, serverMenu(c, sid))} />
